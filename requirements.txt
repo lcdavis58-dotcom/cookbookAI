@@ -1,7 +1,7 @@
 # Ingest, search and the chat
-pymupdf==2.1
+pymupdf==2.2
 chromadb==1.5.9
-ollama==0.6.3
+ollama==0.6.5
 
 # The website
 Flask==3.1.3
