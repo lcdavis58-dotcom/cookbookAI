@@ -3,6 +3,21 @@
  "recipes": [
   {"title": "Birthday Cake Crumb", "book": "Momofuku Milk Bar", "types": ["crust"], "flag": "pfguy"},
   {"title": "Birthday Cake Soak", "book": "Momofuku Milk Bar", "types": ["dessert sauce"], "flag": "pfguy"},
-  {"title": "Carrot Cake Truffles", "book": "Momofuku Milk Bar", "types": ["candy"], "flag": "pfguy"}
+  {"title": "Carrot Cake Truffles", "book": "Momofuku Milk Bar", "types": ["candy"], "flag": "pfguy"},
+  {"title": "Vanilla Marshmallow Creme", "book": "BraveTart", "types": ["candy", "filling"], "flag": "gs3zu"},
+  {"title": "All-Purpose Crumble Topping", "book": "Dessert Person", "types": [], "flag": "a7mhc"},
+  {"title": "Strawberry-Rhubarb Pavlovas with Rose", "book": "Dessert Person", "types": ["fruit dessert"], "flag": "a7mhc"},
+  {"title": "Tiramisu", "book": "Genius Desserts", "types": ["pudding"], "flag": "a7mhc"},
+  {"title": "Sweet Coconut Soup", "book": "How to Cook Everything Vegetarian", "types": ["pudding"], "flag": "a7mhc"},
+  {"title": "Sweet Crumble Topping", "book": "How to Cook Everything Vegetarian", "types": [], "flag": "a7mhc"},
+  {"title": "Salty Caramel", "book": "Momofuku Milk Bar", "types": ["dessert sauce"], "flag": "a7mhc"},
+  {"title": "Sweet Corn Cereal Milk™ “Ice Cream” Filling", "book": "Momofuku Milk Bar", "types": ["filling"], "flag": "gs3zu"},
+  {"title": "The Best Banana Split Ever", "book": "Ratio", "types": ["ice cream"], "flag": "a7mhc"},
+  {"title": "Brown Butter", "book": "Savory Baking", "types": [], "flag": "gs3zu"},
+  {"title": "Extra-Clumpy Prebaked Streusel", "book": "The Book On Pie", "types": [], "flag": "a7mhc"},
+  {"title": "Streusel for Baking", "book": "The Book On Pie", "types": [], "flag": "a7mhc"},
+  {"title": "Floating Islands", "book": "What's For Dessert", "types": ["pudding"], "flag": "gs3zu"},
+  {"title": "Coffee Stracciatella Semifreddo", "book": "What's For Dessert", "types": ["ice cream"], "flag": "gs3zu"},
+  {"title": "Caramelized Pie Crust", "book": "The Book On Pie", "types": ["crust"], "flag": "a7mhc"}
  ]
 }

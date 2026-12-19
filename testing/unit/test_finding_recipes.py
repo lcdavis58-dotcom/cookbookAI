@@ -290,6 +290,48 @@ class ListingTest(unittest.TestCase):
     def test_one_recipe_is_not_a_list(self):
         self.assertNotEqual(Router(fresh(), CANDIDATES).route("show me a pumpkin pie recipe").mode, "list")
 
+    def test_just_dish_recipes_is_a_list(self):
+        # Flag uqmhf (1.3.0): "filling recipes" went to the model.
+        for message, what in (("pumpkin pie recipes", "pumpkin pie"), ("filling recipes", "filling"),
+                              ("my pumpkin recipes", "pumpkin"), ("pumpkin recipes from the book on pie", "pumpkin"),
+                              ("all the pumpkin pie recipes.", "pumpkin pie")):
+            with self.subTest(message):
+                result = Router(fresh(), CANDIDATES).route(message)
+                self.assertEqual((result.mode, result.find_text), ("list", what))
+
+    def test_a_sentence_ending_in_recipes_isnt_a_list(self):
+        for message in ("what are good pumpkin recipes", "i don't like these recipes",
+                        "are there any easy weeknight dinner pumpkin recipes"):
+            with self.subTest(message):
+                self.assertNotEqual(Router(fresh(), CANDIDATES).route(message).mode, "list")
+
+    def test_a_book_lists_its_recipes(self):
+        # Flag 8b2ld (1.3.0): "...with the in its name".
+        shelf = candidates_from_index([entry("Cereal Milk", book="Momofuku Milk Bar"),
+                                       entry("Crack Pie", book="Momofuku Milk Bar"),
+                                       entry("Milk Bread", book="Other Book")] + INDEX)
+        for message in ("show me the recipes from milk bar", "milk bar recipes", "show me milk bar recipes",
+                        "recipes from momofuku milk bar", "list all the recipes in milk bar"):
+            with self.subTest(message):
+                route = Router(fresh(), shelf).route(message)
+                self.assertEqual(route.mode, "book")
+                self.assertEqual([c.title for c in route.choices], ["Cereal Milk", "Crack Pie"])
+                self.assertEqual(route.narrowing, "recipes from Momofuku Milk Bar")
+        # A dish from a book is still a dish.
+        route = Router(fresh(), shelf).route("show me the pie recipes from the book on pie")
+        self.assertEqual((route.mode, route.find_text), ("list", "pie"))
+
+    def test_a_part_name_with_titles_elsewhere_is_a_title_list(self):
+        shelf = candidates_from_index([entry("Cereal Milk", book="Momofuku Milk Bar"),
+                                       entry("Milk Bar Cookies", book="Other Book")])
+        self.assertEqual(Router(fresh(), shelf).route("show me milk bar recipes").mode, "list")
+
+    def test_only_filler_says_so(self):
+        with mock.patch("actions.ask.load_candidates", return_value=(CANDIDATES, "index")):
+            result = ask.list_recipes("the", "show me the recipes")
+        self.assertEqual(result.kind, "said")
+        self.assertNotIn(" the in", result.heading)
+
 
 if __name__ == "__main__":
     unittest.main()

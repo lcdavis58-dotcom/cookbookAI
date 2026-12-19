@@ -36,6 +36,8 @@ def run_route(router, route):
             return ask.about(route.recipe, route.request)
         if route.mode == "list":
             return ask.list_recipes(route.find_text, route.request)
+        if route.mode == "book":
+            return ask.list_book(route.choices, route.request, route.narrowing)
         if route.mode == "choose":
             choices = route.choices
             return ask.AskResult("choices", route.request, choices=choices[:MAX_LISTED], heading=route.text,
@@ -85,6 +87,9 @@ def ask_to_narrow(state, route, result, what):
     kept (focus.numbered.rest) to read her answer against."""
     pool = result.choices + result.rest
     dish = " ".join(w for w in title_tokens(what) if w not in ("recipes", "recipe", "these", "without"))
+    if route.mode == "book":
+        # The book's name isn't a dish: "cereal milk" is still offered in Milk Bar.
+        dish = ""
     words, books = narrow.suggest(pool, dish)
     focus = state.focus
     focus.numbered = Numbered("narrow", [], [_as_ref(c) for c in pool])

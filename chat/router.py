@@ -46,7 +46,7 @@ from match_utils.recipe_index import load_index
 from match_utils.uses import load_groups
 from query_utils.retrieval import candidate_text
 from query_utils.title_lookup import (ASKING_WORDS, MAX_LISTED, REQUEST_WORDS, candidates_from_index, find_books,
-                                      list_titles, lookup, title_tokens, word_forms)
+                                      list_titles, listed_books, lookup, title_tokens, word_forms)
 from scale_utils.ingredients import extract_ingredient_groups
 from scale_utils.pan_scaling import detect_pan_request
 from scale_utils.recipe_scaling import detect_direct_multiplier
@@ -119,7 +119,18 @@ LIST_RES = tuple(re.compile(p, re.I) for p in (
     r"^\s*(?:show|list|give|find)(?:\s+me)?\s+(?:all|every)(?:\s+of)?(?:\s+(?:the|my))?\s+(.+?)\s+recipes?\b",
     r"^\s*(?:show(?:\s+me)?|list)\s+(?:(?:the|my)\s+)?(.+?)\s+recipes\b",
     r"^\s*all\s+(?:the\s+|my\s+)?(.+?)\s+recipes\s*[.!?]?\s*$",
+    # A book and no dish: "recipes from milk bar" (listed_books).
+    r"^\s*(?:(?:show|list|give)(?:\s+me)?\s+)?(?:all\s+)?(?:(?:the|my)\s+)?recipes()\s+(?:from|in|by)\s+\S.*$",
 ))
+# Just "<dish> recipes", without "show me" (flag uqmhf, 1.3.0): "filling
+# recipes", "my cookie recipes from the cookie book". Only a few words
+# naming a dish (BARE_LIST_WORDS), so a sentence ending in "recipes" isn't
+# read as one.
+BARE_LIST_RE = re.compile(r"^\s*(?:all\s+)?(?:(?:the|my)\s+)?([^,.?!]+?)\s+recipes"
+                          r"(?:\s+(?:from|in|by)\s+[^,.?!]+?)?\s*[.!?]*\s*$", re.I)
+BARE_LIST_WORDS = 4
+NOT_A_DISH_WORDS = frozenset("""what which how why where when who are is any good best favorite some easy quick
+                                there have got""".split())
 # Filtering by an ingredient (actions/filter.py). What a recipe does with
 # it, and what it doesn't: "use", "have", "call for"; "don't use",
 # "without", "with no".
@@ -493,10 +504,9 @@ class Router:
         if filtered:
             return filtered
 
-        for pattern in LIST_RES:
-            m = pattern.match(message)
-            if m:
-                return Route("ask", "rule", "list", mode="list", find_text=m.group(1), request=message)
+        listed = self.list_rule(message)
+        if listed:
+            return listed
 
         more = self.more_rule(message)
         if more:
@@ -567,6 +577,24 @@ class Router:
                 or (named.kind == "none" and DETAIL_RE.search(message))):
             return Route("ask", "rule", "about current", mode="about", recipe=current, request=message)
         return None
+
+    def list_rule(self, message):
+        """Every recipe of a dish ("what pumpkin pie recipes do i have",
+        "filling recipes"), or of a book ("show me the recipes from milk
+        bar", "milk bar recipes"); None if it isn't a list request."""
+        found = next((m.group(1) for m in map(lambda p: p.match(message), LIST_RES) if m), None)
+        if found is None:
+            m = BARE_LIST_RE.match(message)
+            words = m.group(1).lower().split() if m else []
+            if not m or len(words) > BARE_LIST_WORDS or set(words) & (NOT_A_DISH_WORDS | NOT_INGREDIENT_WORDS):
+                return None
+            found = m.group(1)
+        books = listed_books(found, message, self.candidates)
+        if books:
+            recipes = sorted((c for c in self.candidates if c.book in books), key=lambda c: (c.book, c.title))
+            return Route("ask", "rule", "list book", mode="book", choices=recipes, request=message,
+                         narrowing=f"recipes from {' and '.join(books)}")
+        return Route("ask", "rule", "list", mode="list", find_text=found, request=message)
 
     def more_rule(self, message):
         """"more": the next page of the last match results, or the next

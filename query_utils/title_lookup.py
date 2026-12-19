@@ -558,6 +558,40 @@ def list_titles(what, question, candidates):
     return sorted(found.values(), key=lambda c: (c.book, c.title))
 
 
+def book_by_part_name(what, books):
+    """The one book that what, all of it, names by two or more of its
+    words in a row, with no cue word ("milk bar" for Momofuku Milk Bar,
+    "food lab"); None when it names none, or several. find_books needs a
+    cue word ("from milk bar"), since "milk bar" inside a question is more
+    likely about ingredients; a list request that's only the name isn't."""
+    words = [w for w in _words(what) if w not in FILLER_WORDS and w not in ("recipe", "recipes")
+             and not word_forms(w) & ASKING_WORDS]
+    if len(words) < 2:
+        return None
+    fits = [book for book in books
+            if _run_after(words, 0, [x for x in _words(book) if x not in FILLER_WORDS])[0] == len(words)]
+    return fits[0] if len(fits) == 1 else None
+
+
+def listed_books(what, question, candidates):
+    """The books a list request asks for every recipe of, or []: "show
+    me the recipes from milk bar" (a book and no dish), "show me milk bar
+    recipes" (a book's part name, when no title outside it has those
+    words: "Milk Bar Pie" is in the book). Flag 8b2ld (1.3.0)."""
+    books = {c.book for c in candidates}
+    title_words = {form for c in candidates for core, extra in c.variants
+                   for w in core + extra for form in word_forms(w)}
+    named, _ = find_books(question, books, title_words)
+    # With "recipes" put back, for the book named Genius Recipes.
+    left = _dish_words(title_tokens(find_books(f"{what} recipes", books, title_words)[1]))
+    if named and not [w for w in left if w not in ("recipe", "recipes")]:
+        return named
+    part = book_by_part_name(what, books)
+    if part and all(c.book == part for c in list_titles(what, what, candidates)):
+        return [part]
+    return []
+
+
 def lookup(question, candidates, nearby=None, loose=True):
     """Which candidates the question names. See the module docstring.
 

@@ -17,7 +17,7 @@ from actions import answer_checks
 from common import cli, models
 from query_utils.recipe_matching import extract_title, semantic_top_recipe_guess
 from query_utils.retrieval import candidate_text, retrieve, within_distance
-from query_utils.title_lookup import MAX_LISTED, find_recipes, list_titles, load_candidates
+from query_utils.title_lookup import MAX_LISTED, find_recipes, list_titles, load_candidates, title_tokens
 
 DID_YOU_MEAN = "I couldn't find a recipe by exactly that name. Did you mean one of these?"
 # Asking to see a recipe, as opposed to asking about something. "Show me
@@ -261,9 +261,19 @@ def list_recipes(what, question):
     candidates, _ = load_candidates([])
     found = list_titles(what, question, candidates)
     if not found:
+        if not title_tokens(what):
+            # Only filler ("show me the recipes"): no word to name (flag 8b2ld).
+            return AskResult("said", question, heading="I couldn't tell which recipes you meant. "
+                                                       "Name a dish, a word in the title, or a book.")
         return AskResult("said", question, heading=f"I couldn't find a recipe with {what.strip()} in its name.")
     plural = "" if len(found) == 1 else "s"
     return AskResult("choices", question, choices=found, heading=f"You have {len(found)} {what.strip()} recipe{plural}:")
+
+
+def list_book(recipes, question, what):
+    """Every recipe of a book (recipes, sorted), under what ("recipes from
+    Momofuku Milk Bar")."""
+    return AskResult("choices", question, choices=recipes, heading=f"You have {len(recipes)} {what}:")
 
 
 def _answer(user_prompt, sources, question):
