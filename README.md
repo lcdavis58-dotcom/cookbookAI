@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/lcdavis58-dotcom/cookbookAI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lcdavis58-dotcom/cookbookAI/actions/workflows/ci.yml)
 
-Version 1.2.1
+Version 1.3.0
 
 A local, private assistant for your own cookbooks. It reads cookbook PDFs into a vector database, then lets you ask questions about the recipes, scale them up or down, and find what you can make, in a chat on the command line or a website for your household. All of it runs on your own hardware with [Ollama](https://ollama.com) and [Chroma](https://www.trychroma.com); nothing is sent to a cloud service unless you choose to reach the website through one (see [The website](#the-website)).
 
@@ -76,6 +76,8 @@ Add `-d` to any of these commands for debug output.
 
 The same chat in a browser (`serve.py`), for phones and computers: each person signs in and has their own chats, which they can rename (the pencil beside the title) or delete (the ✕ in the chat list). Replies are worked out in the background so a locked phone or lost signal doesn't lose one, and lists and ingredients can be tapped instead of typed.
 
+A new reply appears word by word rather than all at once: an answer the model wrote at reading pace, anything else (a recipe, a list) in about a second. Tapping or scrolling shows the rest straight away. Recipes are laid out to read like a page: the intro, the yield, the ingredients as a list under their groups' headings, and the steps, with the lines the PDF broke joined back into paragraphs. Each part (intro, ingredients, steps, and the notes after them) is in its own colored box, which can be tapped closed to get it out of the way. The top bar names the recipe the chat is on, and its scale once it's scaled ("Classic Whipped Cream · The Book On Pie · 2×"), so it's always clear what "double it" or "how long does it chill?" is about. Scaled recipes list the new amounts beside the old in the same ingredients box, and lists of recipes are grouped by book. A recipe the layout can't read with confidence (a table in *Flour Water Salt Yeast*, a recipe with no ingredient list of its own) is shown as the book's lines, as before.
+
 ```
 pip install flask flask-login flask-wtf waitress
 python3 tools/add_user.py NAME     # create an account, or change its password
@@ -109,7 +111,7 @@ The model is a small local one (`qwen2.5:7b`), so the app is built not to trust 
 - **Every tool call is checked before it runs.** An unknown tool, a list number that isn't on the list, a scale with no amount in her message, or a "current recipe" when there isn't one is refused and she's asked to say it another way. Scale amounts the model reads are checked against her words and the recipe (a yield it took from the recipe over the one she stated is corrected; made-up yields are refused), and the arithmetic is code, never the model. Dish labels must be one of the listed types.
 - **Answers are checked against their sources** (`actions/answer_checks.py`). The prompt tells the model to use only the excerpts it's given, quote amounts exactly and cite only those books and pages. Before an answer is shown, every number in it (with its unit: "1½ cups", "350°F", "12 to 14 minutes") must be in an excerpt, every page cited must be a page it was given, and every one of the library's books it names must be a source. An answer that fails is sent back once with what was wrong; if it still fails, it's shown with a note saying what couldn't be found, so she checks the book. Known gaps: an amount copied from another line of the recipe passes, and advice with no number in it isn't checked.
 - **Real-use mistakes become tests.** Any reply can be flagged as wrong (see [Flagged replies](#flagged-replies)). Each flag is reviewed, gets a regression test (skipped as a known gap until it's fixed), and is marked handled with what covers it.
-- **Evals.** `tools/run_evals.py` scores 43 chat messages end to end against the real books, index and model (the routes, lists, scale factors and cited books), and reports the answer checks too (see [Evals](#evals)). Dish labels are scored against a hand-checked set and a 50-recipe hold-out set that is never tuned to (38 right, 10 with an extra wrong type, 2 wrong).
+- **Evals.** `tools/run_evals.py` scores 47 chat messages end to end against the real books, index and model (the routes, lists, scale factors and cited books), and reports the answer checks too (see [Evals](#evals)). Dish labels are scored against a hand-checked set and a 50-recipe hold-out set that is never tuned to (38 right, 10 with an extra wrong type, 2 wrong).
 - **Metrics.** `tools/metrics.py` writes `metrics.md` in the data folder from every saved chat and flag, per version: how replies were routed, the model's tool calls that couldn't run as called, reply and model times, how many answers passed their checks at once, needed a second try or were shown with a warning, and flags per version. Chats keep the version of each reply from 1.2.1 on.
 
 ## Setup
@@ -162,7 +164,7 @@ Building the index (`ingest.py` or `tools/build_recipe_index.py`) also labels ea
 
 ### Evals
 
-`tools/run_evals.py` runs a scored set of chat messages (`testing/evals/cases.json`) against your books, database and model, and checks what came of each one: the route, the recipe or list shown, the scale factor, the books an answer cites. It prints the score, how many messages the model routed rather than rules, and the model's time, and saves each run in `evals/` in the data folder, named by version and model, so runs can be compared. Set `CHAT_MODEL` to score another model, and `--repeat 3` to ask each case three times (model answers vary). Cases are added with each version.
+`tools/run_evals.py` runs a scored set of chat messages (`testing/evals/cases.json`) against your books, database and model, and checks what came of each one: the route, the recipe or list shown, the scale factor, the books an answer cites. It prints the score, how many messages the model routed rather than rules, and the model's time, and saves each run in `evals/` in the data folder, named by version and model, so runs can be compared. Set `CHAT_MODEL` to score another model, and `--repeat 3` to ask each case three times (model answers vary). Cases are added with each version; since 1.3.0 a case can also say how the website lays its reply out.
 
 ## Project layout
 
@@ -170,7 +172,7 @@ Building the index (`ingest.py` or `tools/build_recipe_index.py`) also labels ea
 |---|---|
 | `ingest.py`, `ingest_utils/` | PDF → lines with layout (saved) → recipe-aware chunks → Chroma |
 | `actions/` | What `query.py`, `scale.py` and `match.py` do, and filtering a list by an ingredient, each returning its result as data plus the text the command line prints; the scripts are thin wrappers |
-| `chat.py`, `chat/` | The chat: the terminal loop, routing each message to an action (rules first, then the model), what a chat remembers (the recipe it's on, the last numbered list, a question waiting for an answer), its reply wording, saving it to `chats/`, and replies flagged as wrong (`flags/`) |
+| `chat.py`, `chat/` | The chat: the terminal loop, routing each message to an action (rules first, then the model), what a chat remembers (the recipe it's on, the last numbered list, a question waiting for an answer), its reply wording, how the website lays a reply out, saving it to `chats/`, and replies flagged as wrong (`flags/`) |
 | `serve.py`, `web/` | The website: sign-in, the chat pages, replies worked out in the background |
 | `query.py`, `query_utils/` | Retrieval, split-recipe reassembly, title lookup over the recipe index |
 | `scale.py`, `scale_utils/` | Ingredient parsing, scale factors, measurement display |
@@ -183,7 +185,7 @@ Building the index (`ingest.py` or `tools/build_recipe_index.py`) also labels ea
 
 ## Tests
 
-The unit tests (`testing/unit/`) run in CI on every pull request and cover 84% of the code. The local tests (`testing/local/`) need the cookbook PDFs, the database built from them and the model, so they can't run in the cloud: the books are copyrighted and stay on your own machine. With them included, coverage is 91% (measured for 1.1.1).
+The unit tests (`testing/unit/`) run in CI on every pull request and cover 86% of the code. The local tests (`testing/local/`) need the cookbook PDFs, the database built from them and the model, so they can't run in the cloud: the books are copyrighted and stay on your own machine. With them included, coverage is 91% (measured for 1.1.1).
 
 ## Adding a book
 
@@ -204,10 +206,14 @@ Register the module in `books/__init__.py`, then add its title to `INGEST_BOOKS`
 
 ## Roadmap
 
-- **1.3.0:** show chat replies word by word, lay recipes out more readably on the website
-- **1.4.0:** a shopping list from the recipes you pick: their ingredients at the scale shown, combined across recipes, without pantry staples
-- **1.5.0 (tentative):** use the technique and "why" chapters of the books about cooking (Salt Fat Acid Heat, Flour Water Salt Yeast, Ratio, The Food Lab), and answer general cooking questions ("what's the difference between baking soda and baking powder?")
+- **1.3.1:** fixes from testing 1.3.0: wrong dish types in the frosting, filling and dessert sauce lists; the narrowing counts match the list you get ("cake (22)" listed 30); "show me the recipes from milk bar" lists a book's recipes, and short book names are understood; "filling recipes" without "show me" lists them
+- **1.3.2:** go back to an earlier list or narrowing menu after opening a recipe ("nevermind, show me the chicken ones"); headings garbled in the PDF text ("Mak Ahea an toag") and a recipe running on into the next chapter, unless they wait for the next re-ingest
+- **1.4.0:** add your own recipes through a form on the website (title, yield, ingredients, steps); any account can add them, everyone shares them, they can be searched right away, and they rank first when they fit the question (the same boost later serves favorites). A weekly job rebuilds the index and backs up the added recipes
+- **1.5.0:** calorie counts for every recipe, from USDA FoodData Central: the whole recipe (and per serving when the yield is known), plus each ingredient's calories per 100 g, saying which ingredients weren't counted. You can replace an ingredient's calories with the number from the brand you buy, and every recipe using it updates; any recipe can switch an ingredient between your number and USDA's
+- **1.6.0:** a shopping list from the recipes you pick: their ingredients at the scale shown, combined across recipes, without pantry staples
+- **1.7.0 (tentative):** use the technique and "why" chapters of the books about cooking (Salt Fat Acid Heat, Flour Water Salt Yeast, Ratio, The Food Lab), and answer general cooking questions ("what's the difference between baking soda and baking powder?")
 - Move from the Raspberry Pi to a GPU machine
+- tick ingredients and steps off on a shown recipe while cooking
 - compare recipes, mark recipes as favorites so they are prioritized when retrieving recipes
 - show the recipes that use a sub-recipe ("what uses mother dough?"), from the sub-recipe links made at ingest
 - answer pan questions without a recipe ("a recipe for three 8-inch pans, how do I scale it for two 6-inch pans?"): give the factor from the pan areas

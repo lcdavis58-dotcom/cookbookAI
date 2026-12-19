@@ -22,6 +22,9 @@ Each one:
         reply           every one of these is in the reply
         not_reply       none of these is
         books           the books an answer cites are among these
+        layout          the website lays the reply out with blocks of each
+                        of these kinds ("title", "ingredients"; chat/layout.py),
+                        or [] for one shown as its plain text
 
 Results go to evals/ in the data folder (COOKBOOK_DATA_DIR), one file per
 run, named by version and model, so runs can be compared over time.
@@ -45,7 +48,8 @@ from common.config import CHAT_MODEL, DATA_DIR, PROJECT_ROOT  # noqa: E402
 
 CASES_PATH = os.path.join(PROJECT_ROOT, "testing", "evals", "cases.json")
 RESULTS_DIR = os.environ.get("EVALS_DIR", os.path.join(DATA_DIR, "evals"))
-CHECKS = ("route", "how", "recipe", "titles", "not_titles", "count", "factor", "reply", "not_reply", "books")
+CHECKS = ("route", "how", "recipe", "titles", "not_titles", "count", "factor", "reply", "not_reply", "books",
+          "layout")
 
 
 def load_cases(path=CASES_PATH):
@@ -100,6 +104,12 @@ def score(case, turn):
             failed.append(f"not_reply: has {text!r}")
     if "books" in expect and not set(books) <= set(expect["books"]):
         failed.append(f"books: cited {sorted(set(books) - set(expect['books']))}")
+    if "layout" in expect:
+        kinds = {b["kind"] for b in (turn.layout or {}).get("blocks", [])}
+        if not expect["layout"] and kinds:
+            failed.append("layout: expected plain text, got a layout")
+        elif set(expect["layout"]) - kinds:
+            failed.append(f"layout: missing {sorted(set(expect['layout']) - kinds)}")
     return failed
 
 

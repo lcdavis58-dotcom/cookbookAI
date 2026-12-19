@@ -96,6 +96,14 @@
     {"id": "model-what-can-i-make", "since": "1.0.0", "message": "I've got some apples and a lot of butter, ideas?",
      "expect": {"how": "model", "route": "model: match"}},
     {"id": "model-answer-cites-books", "since": "1.0.0", "message": "why do you blind bake a pie crust",
-     "expect": {"how": "model"}}
+     "expect": {"how": "model"}},
+    {"id": "layout-recipe", "since": "1.3.0", "message": "show me the classic whipped cream",
+     "expect": {"recipe": "Classic Whipped Cream", "layout": ["title", "yield", "ingredients", "paragraph"]}},
+    {"id": "layout-scaled", "since": "1.3.0", "message": "double the classic whipped cream",
+     "expect": {"factor": 2.0, "layout": ["title", "ingredients"]}},
+    {"id": "layout-list-by-book", "since": "1.3.0", "message": "what pumpkin pie recipes do i have",
+     "expect": {"count": 7, "layout": ["heading", "choices"]}},
+    {"id": "layout-match-is-plain", "since": "1.3.0", "message": "what can i make with cinnamon and heavy cream",
+     "expect": {"layout": []}}
   ]
 }

@@ -123,14 +123,25 @@ def status_of(chat_id):
                   "quick": {} if seconds is not None else quick_replies(chat)}
 
 
+def reveal_pace(message):
+    """How fast the page shows a new reply word by word (web/static/app.js):
+    "model" at reading pace for an answer the model wrote, "fast" for one
+    the code put together (a recipe, a list), so it doesn't all appear at
+    once but she isn't kept waiting either."""
+    written = any(call.get("job", "").startswith("answer") for call in message.model_calls)
+    return "model" if written else "fast"
+
+
 def status_response(chat_id, deliver_reply=False):
     """The new #status. deliver_reply: the page is waiting on a reply, so
-    if it's done, include it and scroll to its start."""
+    if it's done, include it, to be revealed word by word, and scroll to
+    its start."""
     chat, status = status_of(chat_id)
     finished = deliver_reply and not status["working"] and not status["unanswered"] and chat.messages
+    reply = chat.messages[-1] if finished else None
     response = make_response(render_template(
         "_status.html", chat=chat, status=status, oob=True,
-        reply=chat.messages[-1] if finished else None, number=len(chat.messages)))
+        reply=reply, reveal=reveal_pace(reply) if reply else None, number=len(chat.messages)))
     if finished:
         response.headers["HX-Reswap"] = f"outerHTML show:#m{len(chat.messages)}:top"
     return response

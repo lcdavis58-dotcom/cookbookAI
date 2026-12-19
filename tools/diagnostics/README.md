@@ -13,6 +13,7 @@ Their output quotes the books, so save it under `testing/one_off/` (git-ignored)
 | `ingredient_frequency.py [--csv out.csv]` | How often each ingredient appears across all ingested recipes, plus normalization and parser gaps | the database |
 | `sub_recipe_report.py [titles] [--index PATH]` | How the recipe index linked each book's sub-recipes (by title, by kind, unlinked) and its buy-or-make links; the full list goes to `testing/one_off/sub_recipe_links.txt` | the recipe index |
 | `ingredient_trace.py "title" [...]` or `--empty [--next]` | Line by line, what the ingredient parser decided about a stored recipe, for finding out why ingredients go missing | the database |
+| `layout_report.py [--book "Book Title"]` | How the website's recipe layout does on every recipe: per book, how many are laid out and how many are shown as plain lines and why, plus headings and paragraphs worth a look | the database |
 | `ingredient_trace.py --late-labels` | Component-style headings that come after a recipe's steps, to check by eye after a re-ingest | the database |
 | `model_timing.py [--chats PATH]` | How long the chat model takes per model and job (routing, answering, scale intent), from the timings saved with each chat reply: count, median, 90th percentile, slowest | saved chats |
 | `ingredient_trace.py --groups` | Every recipe's ingredient groups as scaling sees them (batch, component or optional), mixed recipes first | the database |

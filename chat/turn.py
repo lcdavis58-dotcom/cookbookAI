@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from actions import ask, match, scale
 from actions import filter as recipe_filter
 from actions.ask import MAX_LISTED
-from chat import flags, narrow, reply, store
+from chat import flags, layout, narrow, reply, store
 from chat.router import Router
 from chat.state import Numbered, Pending, _as_ref, remember
 from query_utils.title_lookup import ASKING_WORDS, title_tokens, word_forms
@@ -24,6 +24,7 @@ class TurnResult:
     action: str = None              # the action run, None for a plain reply
     result: object = None           # the action's result
     route: object = None            # chat.router.Route
+    layout: dict = None             # how the website lays it out (chat/layout.py), None for its text
 
 
 def run_route(router, route):
@@ -104,7 +105,8 @@ def respond(state, message, candidates=None):
     if what:
         return ask_to_narrow(state, route, result, what)
     remember(state, route.action, route.remember_as or route.request, result)
-    return TurnResult(reply.render(route.action, result), route.action, result, route)
+    return TurnResult(reply.render(route.action, result), route.action, result, route,
+                      layout.of(route.action, result))
 
 
 def handle(state, message, directory=CHATS_DIR, candidates=None):
@@ -128,6 +130,6 @@ def _answer(state, message, directory, candidates):
     models.clear()
     turn = respond(state, message, candidates)
     state.add_reply(turn.text, turn.action, turn.route.label if turn.route else None, models.CALLS,
-                    version=flags.app_version())
+                    version=flags.app_version(), layout=turn.layout)
     store.save(state, directory)
     return turn

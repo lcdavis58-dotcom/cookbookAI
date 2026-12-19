@@ -1,0 +1,13 @@
+{#- The recipe the chat is on (chat.focus.recipe), under the chat's name in
+   the top bar, so she can see what "double it" or "how long does it
+   chill?" is about wherever she has scrolled to. Its scale is added once
+   it's scaled. Always present, empty when there's no recipe, so each new
+   reply can replace it (oob: sent beside a reply, in _status.html). -#}
+{% set recipe = chat.focus.recipe if chat else None %}
+{% set scale = chat.focus.scale if chat else None %}
+<p id="focus-recipe" class="focus-recipe"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {%- if recipe and not recipe.gone -%}
+  {{ recipe.title }} <span class="book">· {{ recipe.book }}</span>
+  {%- if scale and scale.factor != 1 %} <span class="scale">· {{ "%g" | format(scale.factor) }}×</span>{% endif -%}
+  {%- endif -%}
+</p>
