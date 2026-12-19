@@ -43,3 +43,13 @@ ASIDE_RE = re.compile(r"^(?:PIE-DEAS?|PIE PEP TALK|THE WHYS OF PIES|RECOMMENDED 
 def section_label(line):
     """HALF BATCH / FULL BATCH / MILE-HIGH BATCH start a new group."""
     return line.title() if BATCH_LABEL_RE.match(line) else None
+
+# The make-ahead boxes' heading is set in a decorative font that extracts
+# with letters lost or swapped for private-use characters (flag d7r4d,
+# 1.3.2); in 7 recipes two scraps of it come first. Fixed wherever the
+# text is read, and at ingest (books/engine.Profile.clean_text).
+LINE_FIXES = {
+    "Mak\ue0c7 Ahea\ue0c4 an\ue0c4 \ue0a5to\ue1feag\ue0c7": "Make Ahead and Storage",
+    "M k Ah \ue0c4": None,
+    "\ue0c4\ue0a5": None,
+}

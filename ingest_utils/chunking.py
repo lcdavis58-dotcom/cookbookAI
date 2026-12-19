@@ -126,6 +126,13 @@ def chunk_recipe_aware(lines, page_starts, book_title, profile, max_chunk_chars=
         if join_titles and boundary_types.get(prev_end) == "recipe":
             segment_lines = join_title_lines(segment_lines, prev_end, consumed)
         segment_text = "\n".join(segment_lines).strip()
+        ran_on = ""
+        if boundary_types.get(prev_end) == "recipe":
+            # Where the book's chapter ends inside a recipe (Milk Bar's
+            # "OceanofPDF.com"), the rest is the next chapter's intro: its
+            # own "other" chunk, still searchable (1.3.2).
+            segment_text, ran_on = profile.split_recipe_end(segment_text)
+        segment_text = profile.clean_text(segment_text).strip()
         if segment_text:
             # prev_end == 0 and not itself a detected boundary means this is
             # front matter / table of contents before the first recipe or
@@ -150,5 +157,10 @@ def chunk_recipe_aware(lines, page_starts, book_title, profile, max_chunk_chars=
             else:
                 for sub in chunk_text(segment_text, CHUNK_SIZE, CHUNK_OVERLAP):
                     records.append((sub, content_type, page_num, confirmed, {}))
+        ran_on = profile.clean_text(ran_on).strip()
+        if ran_on:
+            page_num, confirmed = page_for_line(prev_end, page_starts)
+            pieces = [ran_on] if len(ran_on) <= max_chunk_chars else chunk_text(ran_on, CHUNK_SIZE, CHUNK_OVERLAP)
+            records += [(piece, "other", page_num, confirmed, {}) for piece in pieces]
         prev_end = boundary
     return records

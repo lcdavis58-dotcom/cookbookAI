@@ -7,6 +7,7 @@ import time
 
 import chromadb
 
+from books import stored_text
 from common import cli
 from common.config import CHROMA_PATH, COLLECTION_NAME
 from common.embeddings import embed_query
@@ -56,7 +57,10 @@ def retrieve(question, top_k=TITLE_SEARCH_K):
         results["documents"][0], results["metadatas"][0], results["distances"][0]
     ):
         all_hits.append({
-            "text": doc,
+            # Cleaned as ingest now does (1.3.2); a recipe's first part is
+            # cut where it ends, a later part can't be told apart here.
+            "text": stored_text(doc, meta["book"], recipe=meta.get("content_type") == "recipe"
+                                and meta.get("part", 0) == 0),
             "book": meta["book"],
             "page": meta["page"],
             "page_confirmed": meta["page_confirmed"],
@@ -108,7 +112,7 @@ def full_recipe_text(hit):
     if len(parts) != hit["part_count"]:
         print(f"[warning] expected {hit['part_count']} parts for {hit['recipe_id']}, "
               f"found {len(parts)}, the recipe below may be incomplete. Re-ingest this book.")
-    return "\n".join(doc for _, doc in parts)
+    return stored_text("\n".join(doc for _, doc in parts), hit["book"])
 
 
 def recipe_text_by_id(recipe_id):
@@ -121,7 +125,11 @@ def recipe_text_by_id(recipe_id):
     if not result["ids"]:
         result = collection.get(ids=[recipe_id])
     parts = sorted(zip(result["metadatas"], result["documents"]), key=lambda p: p[0].get("part", 0))
-    return "\n".join(doc for _, doc in parts)
+    if not parts:
+        return ""
+    meta = parts[0][0]
+    return stored_text("\n".join(doc for _, doc in parts), meta.get("book", ""),
+                       recipe=meta.get("content_type", "recipe") == "recipe")
 
 
 def candidate_text(candidate):

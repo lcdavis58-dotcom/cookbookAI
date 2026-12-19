@@ -18,6 +18,12 @@ Settings (see books/engine.py for all of them):
                         (scale ONE of them), or None
     SKIP_RE             scale: lines to ignore in the list, or None
     ASIDE_RE            scale: the book's own asides that end the list
+    LINE_FIXES          stored text: {exact line: what it says, or None to
+                        drop it}, for lines the PDF got wrong (1.3.2)
+    RECIPE_END_RE       stored text: a line where a recipe ends because
+                        the chapter does; the rest is its own chunk
+    DROP_LINE_RE        stored text: lines dropped anywhere (default:
+                        the "OceanofPDF.com" watermark)
 
 Functions a module can define in place of the engine's:
 
@@ -110,3 +116,12 @@ def profile_for(strategy):
 
 def profile_for_book(book_title):
     return profile_for(strategy_for(book_title))
+
+
+def stored_text(text, book, recipe=True):
+    """Stored text as ingest now leaves it (1.3.2): a recipe cut where it
+    ends, the book's misread lines fixed, watermarks dropped. Applied when
+    text is read, so chunks stored before 1.3.2 need no re-ingest; ingest
+    applies the same (ingest_utils/chunking.py), so it's a no-op after."""
+    profile = profile_for(strategy_for(book))
+    return profile.stored_recipe(text) if recipe else profile.clean_text(text)

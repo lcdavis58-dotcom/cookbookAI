@@ -337,6 +337,13 @@ class Profile:
     TITLE_THEN_INGREDIENTS = False
     VARIATIONS_HEADING_RE = re.compile(r"^\s*variations?\s*:?\s*$", re.IGNORECASE)
     VARIATION_NAME_RE = re.compile(r"^([A-Z][^:.\n]{1,70}?):\s")
+    # The stored text (1.3.2; clean_text, split_recipe_end). A line the
+    # PDF's source stamped on pages, dropped wherever it is.
+    DROP_LINE_RE = re.compile(r"^\s*OceanofPDF\.com\s*$", re.IGNORECASE)
+    # A line ending a recipe, where the book's chapters end; None: none.
+    RECIPE_END_RE = None
+    # Exact lines (stripped) extracted wrong, and what they say; None drops one.
+    LINE_FIXES = {}
 
     def __init__(self, module):
         self.module = module
@@ -348,6 +355,42 @@ class Profile:
 
     def __repr__(self):
         return f"<Profile {self.module.__name__}>"
+
+    # the stored text (1.3.2) -------------------------------------------
+
+    def split_recipe_end(self, text):
+        """(the recipe, what ran on after it): the text up to the first
+        RECIPE_END_RE line, which the book uses where a chapter ends
+        (Momofuku Milk Bar's "OceanofPDF.com"), so the next chapter's intro
+        isn't read as part of the recipe before it. ("", "") stays itself."""
+        if self.RECIPE_END_RE is None:
+            return text, ""
+        lines = text.split("\n")
+        for i, line in enumerate(lines):
+            if self.RECIPE_END_RE.match(line):
+                return "\n".join(lines[:i]).rstrip(), "\n".join(lines[i + 1:]).strip()
+        return text, ""
+
+    def clean_text(self, text):
+        """text with lines the PDF got wrong fixed (LINE_FIXES: The Book On
+        Pie's garbled "Make Ahead and Storage") and watermark lines
+        dropped (DROP_LINE_RE)."""
+        kept = []
+        for line in text.split("\n"):
+            key = line.strip()
+            if key in self.LINE_FIXES:
+                if self.LINE_FIXES[key] is None:
+                    continue
+                line = line.replace(key, self.LINE_FIXES[key])
+            elif self.DROP_LINE_RE.match(line):
+                continue
+            kept.append(line)
+        return "\n".join(kept)
+
+    def stored_recipe(self, text):
+        """A recipe's text as stored before 1.3.2, cleaned the way ingest
+        now cleans it: cut at its end, lines fixed."""
+        return self.clean_text(self.split_recipe_end(text)[0])
 
     # ingest ---------------------------------------------------------------
 

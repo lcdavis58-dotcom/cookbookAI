@@ -33,3 +33,8 @@ _HANGING_WORD_RE = re.compile(r"\b(?:like|and|or|of|with|plus|such as|into|prefe
 
 def is_continuation(pending, last_line, line):
     return bool(_HANGING_WORD_RE.search(last_line))
+
+# The source PDF stamps "OceanofPDF.com" where each chapter ends, and the
+# next chapter's intro follows: in a recipe's text, it's where the recipe
+# ends (1.3.2; books/engine.Profile.split_recipe_end).
+RECIPE_END_RE = re.compile(r"^\s*OceanofPDF\.com\s*$", re.IGNORECASE)

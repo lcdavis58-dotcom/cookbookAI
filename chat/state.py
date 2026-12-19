@@ -11,6 +11,9 @@ not the whole transcript:
     pending     a question the chat asked and is waiting on ("which one
                 did you mean?", "which batch size?"), with the request
                 it's for, so the answer can finish that request
+    earlier     the lists and narrowing menus shown before numbered,
+                newest first (EARLIER_KEPT), to go back to ("back",
+                "nevermind, show me the chicken ones"; 1.3.2)
 
 remember() updates the focus from an action's result (see its table).
 
@@ -75,6 +78,9 @@ class Numbered:
     items: list                     # RecipeRef, in the order numbered
     rest: list = field(default_factory=list)    # RecipeRef, not shown yet
     pages: int = 1
+    # What the list is, "cake recipes with buttermilk", for going back to
+    # it (1.3.2; optional in saved chats).
+    what: str = ""
 
 
 @dataclass
@@ -100,12 +106,38 @@ class ScaleUsed:
 
 
 @dataclass
+class Earlier:
+    """A list or narrowing menu shown before the current one (1.3.2):
+    its recipes, and the question it asked ("narrow" for a menu, else
+    "pick_recipe"), so she can go back to it."""
+    numbered: Numbered
+    pending: Pending = None
+
+
+# Lists kept to go back to (user, 2026-12-19): more makes "the chicken
+# ones" likelier to land on one she's forgotten.
+EARLIER_KEPT = 3
+
+
+@dataclass
 class Focus:
     recipe: RecipeRef = None
     numbered: Numbered = None
     have: list = field(default_factory=list)
     scale: ScaleUsed = None
     pending: Pending = None
+    # Lists shown before numbered, newest first (1.3.2; optional in saved
+    # chats, and an older version ignores it).
+    earlier: list = field(default_factory=list)
+
+    def keep_earlier(self):
+        """Keeps the list on screen (and its question) before a new one
+        replaces it. Match results aren't kept: they're a search, run
+        again by asking."""
+        if not self.numbered or self.numbered.source == "match":
+            return
+        pending = self.pending if self.pending and self.pending.kind in ("narrow", "pick_recipe") else None
+        self.earlier = ([Earlier(self.numbered, pending)] + self.earlier)[:EARLIER_KEPT]
 
 
 @dataclass
@@ -176,15 +208,14 @@ class ChatState:
     @classmethod
     def from_dict(cls, data):
         f = data.get("focus") or {}
-        numbered = f.get("numbered")
         focus = Focus(
             recipe=_ref(f.get("recipe")),
-            numbered=Numbered(numbered["source"], [_ref(r) for r in numbered["items"]],
-                              [_ref(r) for r in numbered.get("rest") or []],
-                              numbered.get("pages", 1)) if numbered else None,
+            numbered=_numbered(f.get("numbered")),
             have=list(f.get("have") or []),
             scale=ScaleUsed(**f["scale"]) if f.get("scale") else None,
             pending=Pending(**f["pending"]) if f.get("pending") else None,
+            earlier=[Earlier(_numbered(e["numbered"]), Pending(**e["pending"]) if e.get("pending") else None)
+                     for e in f.get("earlier") or []],
         )
         return cls(data["id"], data.get("title", ""), data.get("created", ""), data.get("updated", ""),
                    [Turn(**t) for t in data.get("messages", [])], focus, dict(data.get("versions") or {}),
@@ -193,6 +224,13 @@ class ChatState:
 
 def _ref(data):
     return RecipeRef(**data) if data else None
+
+
+def _numbered(data):
+    if not data:
+        return None
+    return Numbered(data["source"], [_ref(r) for r in data["items"]], [_ref(r) for r in data.get("rest") or []],
+                    data.get("pages", 1), data.get("what", ""))
 
 
 def short_title(text):
@@ -242,6 +280,7 @@ def remember(state, action, request, result):
             focus.numbered.items += shown
             focus.numbered.rest = rest
         else:
+            focus.keep_earlier()
             focus.numbered = Numbered(action, shown, rest)
             focus.pending = Pending("pick_recipe", action, request)
     elif action == "ask" and kind == "recipe":
@@ -317,4 +356,9 @@ def refresh(state, candidates):
     if focus.numbered:
         for ref in focus.numbered.items + focus.numbered.rest:
             check(ref)
+    # Earlier lists too, without naming their gone recipes (not on screen).
+    for earlier in focus.earlier:
+        for ref in earlier.numbered.items + earlier.numbered.rest:
+            found = resolve(ref, candidates)
+            ref.recipe_id, ref.gone = (found.key, False) if found else (ref.recipe_id, True)
     return gone

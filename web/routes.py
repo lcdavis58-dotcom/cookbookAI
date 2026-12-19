@@ -88,13 +88,19 @@ def message_text():
     return text
 
 
+# What the "Back to the list" button sends (chat/router.py BACK_RE).
+BACK_MESSAGE = "back to the list"
+
+
 def quick_replies(chat):
     """What can be tapped under the latest reply, each sending the message
     she could have typed:
         numbers     (n, recipe) for a "which one?" list or match results
         batches     the batch sizes it's asking her to pick from
         narrow      ways to narrow a long list down (chat/narrow.py)
-        have        the ingredients just searched, to remove or add to"""
+        have        the ingredients just searched, to remove or add to
+        back        a recipe was opened from a list: the message that
+                    shows the list again (1.3.2)"""
     if not chat.messages or chat.messages[-1].role != "assistant":
         return {}
     focus, action = chat.focus, chat.messages[-1].action
@@ -107,6 +113,9 @@ def quick_replies(chat):
         return {"numbers": numbered}
     if action == "match" and not focus.pending and focus.have:
         return {"numbers": numbered if focus.numbered.source == "match" else [], "have": focus.have}
+    if (action in ("ask", "scale") and not focus.pending and focus.recipe and focus.numbered
+            and focus.numbered.source != "match"):
+        return {"back": BACK_MESSAGE}
     return {}
 
 
