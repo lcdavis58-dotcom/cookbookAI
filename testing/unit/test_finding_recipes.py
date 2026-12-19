@@ -303,7 +303,8 @@ class ListingTest(unittest.TestCase):
         for message in ("what are good pumpkin recipes", "i don't like these recipes",
                         "are there any easy weeknight dinner pumpkin recipes"):
             with self.subTest(message):
-                self.assertNotEqual(Router(fresh(), CANDIDATES).route(message).mode, "list")
+                # The list rule alone: the whole route would go on to the model.
+                self.assertIsNone(Router(fresh(), CANDIDATES).list_rule(message))
 
     def test_a_book_lists_its_recipes(self):
         # Flag 8b2ld (1.3.0): "...with the in its name".
