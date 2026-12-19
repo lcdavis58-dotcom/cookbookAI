@@ -167,5 +167,27 @@ class DishAndFilterTest(unittest.TestCase):
         self.assertIn("Chocolate Chip Cookies", {c.title for c in narrowed.result.choices + narrowed.result.rest})
 
 
+@needs_database
+class LayoutTest(unittest.TestCase):
+    """The website's recipe layout (chat/layout.py) over every recipe.
+    PLAIN is how many recipes of each book are shown as the book's plain
+    lines as of 1.3.0: Flour Water Salt Yeast's tables, and recipes with
+    no ingredient list of their own. A parser change that makes more fall
+    back fails here; tools/diagnostics/layout_report.py says which."""
+
+    PLAIN = {"Flour Water Salt Yeast": 23, "How to Cook Everything Vegetarian": 1, "Momofuku Milk Bar": 7,
+             "Savory Baking": 19}
+
+    def test_no_more_recipes_fall_back_to_plain_text(self):
+        from chat import layout
+        from query_utils.retrieval import recipe_text_by_id
+
+        plain = Counter(e["book"] for e in load_index()
+                        if layout.recipe(recipe_text_by_id(e["recipe_id"]), e["book"]) is None)
+        for book, n in plain.items():
+            with self.subTest(book=book):
+                self.assertLessEqual(n, self.PLAIN.get(book, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

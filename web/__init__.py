@@ -18,6 +18,7 @@ from flask import Flask, render_template, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.routing import BaseConverter
 
+from chat import layout
 from chat.terminal import when
 from common.config import CHATS_DIR, FLAGS_DIR, USERS_PATH, WEB_SECRET_PATH
 from web import auth
@@ -75,6 +76,8 @@ def create_app(chats_dir=CHATS_DIR, users_path=USERS_PATH, secret_path=WEB_SECRE
     )
     app.url_map.converters["chat_id"] = ChatIdConverter
     app.jinja_env.filters["when"] = when
+    app.jinja_env.filters["sections"] = layout.sections
+    app.jinja_env.globals["section_names"] = layout.SECTION_NAMES
     app.extensions["answers"] = Answers(answer_chat)
     CSRFProtect(app)
     auth.init_app(app)

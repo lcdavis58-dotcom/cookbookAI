@@ -141,6 +141,8 @@ def print_trace(key, recipe, events, parsed_count):
     # were joined onto is only parsed/rejected afterwards, so the order
     # below is the order decisions were made, not always page order.
     for kind, line in events:
+        if kind == "blank":
+            continue
         print(f"{TAGS.get(kind, kind):>8} | {line}")
     print()
 

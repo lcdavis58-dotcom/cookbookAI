@@ -256,9 +256,23 @@ def format_side(amount, unit, rounded=False):
 
 
 def scaled_ingredient_lines(ing):
-    if ing["unmeasured"]:
+    parts = scaled_ingredient_parts(ing)
+    if parts["scaled"] is None:
         # "Butter for the pan", "Egg wash": no amount to scale.
-        return [f"  {ing['name']}  (as needed, not scaled)"]
+        return [f"  {parts['name']}  (as needed, not scaled)"]
+    lines = [f"  {parts['name']}: {parts['original']}  ->  {parts['scaled']}"]
+    for marker, note in parts["notes"]:
+        lines.append(f"      {'[!]' if marker == 'non_scalable' else '[i]'} {note}")
+    return lines
+
+
+def scaled_ingredient_parts(ing):
+    """One scaled ingredient as its parts, for the text above and the
+    website's layout (chat/layout.py): {"name" (with "plus " for the
+    second part of a "plus" line), "original", "scaled" (None for one
+    that isn't measured, so isn't scaled), "notes": [(flag type, note)]}."""
+    if ing["unmeasured"]:
+        return {"name": ing["name"], "original": None, "scaled": None, "notes": []}
 
     # A compound amount ("3 tablespoons plus 1/3 cup") is stored as one
     # number in its larger unit, show the book's own wording instead.
@@ -292,11 +306,8 @@ def scaled_ingredient_lines(ing):
     if ing["qualifier"]:
         orig, scaled = f"{ing['qualifier']} {orig}", f"{ing['qualifier']} {scaled}"
 
-    lines = [f"  {'plus ' if ing.get('plus') else ''}{ing['name']}: {orig}  ->  {scaled}"]
-    for flag_type, note in ing["flags"]:
-        marker = "[!]" if flag_type == "non_scalable" else "[i]"
-        lines.append(f"      {marker} {note}")
-    return lines
+    return {"name": f"{'plus ' if ing.get('plus') else ''}{ing['name']}", "original": orig, "scaled": scaled,
+            "notes": [tuple(flag) for flag in ing["flags"]]}
 
 
 def choice_lines(result):

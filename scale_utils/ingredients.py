@@ -152,8 +152,9 @@ def extract_ingredient_groups(chunk_text, strategy, trace=None):
 
     trace, if given, is called as trace(kind, text) for every line, saying
     what was decided about it ("before start", "label", "step", "parsed",
-    "rejected", ...). Only diagnostics pass it (tools/diagnostics/
-    ingredient_trace.py), it never changes the result.
+    "rejected", "blank", ...). The diagnostics pass it (tools/diagnostics/
+    ingredient_trace.py), and so does the website's recipe layout
+    (chat/layout.py); it never changes the result.
     """
     book = profile_for(strategy)
     if trace is None:
@@ -187,16 +188,16 @@ def extract_ingredient_groups(chunk_text, strategy, trace=None):
     # its "Cookies:" label).
     end = book.ingredient_end(lines, start) if hasattr(book, "ingredient_end") else len(lines)
     for line in lines[:start]:
-        trace("before start", line)
+        trace("before start" if line.strip() else "blank", line)
     for i in range(start, len(lines)):
         stripped = lines[i].strip()
         if i >= end:
             flush()
-            if stripped:
-                trace("after list ended", stripped)
+            trace("after list ended" if stripped else "blank", stripped)
             continue
         if not stripped:
             flush()
+            trace("blank", "")
             continue
         if in_aside:
             trace("after aside", stripped)

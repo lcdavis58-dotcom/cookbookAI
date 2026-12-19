@@ -133,6 +133,10 @@ class ChatState:
     # tools/metrics.py (1.2.1). A key of the chat, not of each message, so
     # an older version still opens the chat; it drops this if it saves it.
     versions: dict = field(default_factory=dict)
+    # How the website lays replies out (chat/layout.py, 1.3.0), by message
+    # number: {"4": {"blocks": [...]}}. A key of the chat for the same
+    # reason as versions; a reply without one is shown as its text.
+    layouts: dict = field(default_factory=dict)
 
     @classmethod
     def new(cls):
@@ -145,9 +149,11 @@ class ChatState:
             self.title = short_title(text)
         self.updated = self.messages[-1].at
 
-    def add_reply(self, text, action=None, route=None, model_calls=(), version=None):
+    def add_reply(self, text, action=None, route=None, model_calls=(), version=None, layout=None):
         self.messages.append(Turn("assistant", text, now(), action, route, list(model_calls)))
         self.updated = self.messages[-1].at
+        if layout:
+            self.layouts[str(len(self.messages))] = layout
         if version and self.version_of(len(self.messages)) != version:
             self.versions[str(len(self.messages))] = version
 
@@ -181,7 +187,8 @@ class ChatState:
             pending=Pending(**f["pending"]) if f.get("pending") else None,
         )
         return cls(data["id"], data.get("title", ""), data.get("created", ""), data.get("updated", ""),
-                   [Turn(**t) for t in data.get("messages", [])], focus, dict(data.get("versions") or {}))
+                   [Turn(**t) for t in data.get("messages", [])], focus, dict(data.get("versions") or {}),
+                   dict(data.get("layouts") or {}))
 
 
 def _ref(data):

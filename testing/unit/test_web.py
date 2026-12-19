@@ -102,6 +102,66 @@ class ViewingTest(WebCase):
         self.assertNotIn("<b>hi", page)
         self.assertIn("&lt;script&gt;", page)
 
+    def laid_out_chat(self, blocks):
+        chat = self.saved_chat(reply=None)
+        chat.add_reply("Hazelnut Thins, from BraveTart (p.12): ...", "ask", layout={"blocks": blocks})
+        store.save(chat, self.dir)
+        return chat
+
+    def test_a_laid_out_reply_is_shown_as_its_layout(self):
+        chat = self.laid_out_chat([
+            {"kind": "title", "text": "Hazelnut Thins", "source": "BraveTart, p.12"},
+            {"kind": "yield", "text": "Makes 20"},
+            {"kind": "heading", "text": "Cake", "section": "ingredients"},
+            {"kind": "ingredients", "section": "ingredients",
+             "items": [{"text": "1 cup flour"}, {"text": "sugar", "original": "1 cup", "scaled": "2 cups",
+                                                 "notes": ["rounded"]}]},
+            {"kind": "choices", "items": [{"number": 3, "text": "Thins", "book": "BraveTart"}]},
+            {"kind": "paragraph", "text": "Bake it.", "section": "steps"}])
+        page = self.page(f"/chats/{chat.id}")
+        self.assertRegex(page, r'<details class="section section-ingredients" open>\s*<summary>Ingredients</summary>')
+        self.assertIn('<details class="section section-steps" open>', page)
+        self.assertEqual(page.count("<details class=\"section"), 2)
+        for html_part in ('<h3 class="recipe-title">Hazelnut Thins</h3>', '<p class="yield">Makes 20</p>',
+                          "<h4>Cake</h4>", "<li>1 cup flour</li>", '<span class="amount">2 cups</span> sugar',
+                          '<span class="was">(was 1 cup)</span>', '<li value="3">Thins', "<p>Bake it.</p>"):
+            self.assertIn(html_part, page)
+        self.assertNotIn("<pre>Hazelnut Thins, from", page)
+        self.assertIn("<pre>double the whipped cream</pre>", page)       # her message is still plain text
+
+    def focused_chat(self, factor=None):
+        from chat.state import ScaleUsed
+        chat = self.saved_chat()
+        chat.focus.recipe = RecipeRef("pie-r1", "The Book On Pie", "Classic Whipped Cream")
+        chat.focus.scale = ScaleUsed(factor) if factor else None
+        store.save(chat, self.dir)
+        return chat
+
+    def test_the_top_bar_names_the_recipe_the_chat_is_on(self):
+        page = self.page(f"/chats/{self.focused_chat(2.0).id}")
+        self.assertRegex(page, r'<p id="focus-recipe" class="focus-recipe">Classic Whipped Cream '
+                               r'<span class="book">· The Book On Pie</span> <span class="scale">· 2×</span></p>')
+
+    def test_as_written_has_no_scale(self):
+        page = self.page(f"/chats/{self.focused_chat(1.0).id}")
+        self.assertIn("Classic Whipped Cream", page)
+        self.assertNotIn('class="scale"', page)
+
+    def test_no_recipe_leaves_it_empty(self):
+        self.assertIn('<p id="focus-recipe" class="focus-recipe"></p>', self.page(f"/chats/{self.saved_chat().id}"))
+
+    def test_a_delivered_reply_updates_it(self):
+        body = self.client.get(f"/chats/{self.focused_chat().id}/status").get_data(as_text=True)
+        self.assertIn('<p id="focus-recipe" class="focus-recipe" hx-swap-oob="true">Classic Whipped Cream', body)
+
+    def test_a_layout_is_escaped(self):
+        chat = self.laid_out_chat([{"kind": "paragraph", "text": "<script>alert(1)</script>"},
+                                   {"kind": "ingredients", "items": [{"text": "<b>flour</b>"}]}])
+        page = self.page(f"/chats/{chat.id}")
+        self.assertNotIn("<script>alert", page)
+        self.assertNotIn("<b>flour", page)
+        self.assertIn("&lt;b&gt;flour", page)
+
     def test_badly_formed_ids_never_reach_the_files(self):
         with mock.patch("web.routes.store.load") as load:
             for chat_id in ("nope", "..%5C..%5Csecret", "..%2F..%2Fsecret", "2026-11-01-0900-AAAA",
@@ -329,6 +389,26 @@ class SendingTest(WebCase):
         self.assertNotIn("every 2s", body)
         self.assertEqual(response.headers["HX-Reswap"], "outerHTML show:#m4:top")
         self.assertRegex(body, r'<button id="send"[^>]*hx-swap-oob="true"\s*>')
+
+    def test_a_delivered_reply_is_revealed_and_the_page_is_not(self):
+        chat = self.saved_chat()
+        self.send(chat)
+        self.answers.join()
+        self.assertIn('data-reveal="fast"', self.client.get(f"/chats/{chat.id}/status").get_data(as_text=True))
+        self.assertNotIn("data-reveal", self.page(f"/chats/{chat.id}"))
+
+    def test_a_model_answer_is_revealed_at_reading_pace(self):
+        chat = self.saved_chat(reply=None)
+        chat.add_reply("Chill it for an hour.", "ask", model_calls=[{"job": "route", "model": "m", "seconds": 1},
+                                                                    {"job": "answer", "model": "m", "seconds": 2}])
+        store.save(chat, self.user_dir())
+        self.assertIn('data-reveal="model"', self.client.get(f"/chats/{chat.id}/status").get_data(as_text=True))
+
+    def test_a_model_routed_reply_the_code_wrote_is_fast(self):
+        chat = self.saved_chat(reply=None)
+        chat.add_reply("Here it is.", "ask", model_calls=[{"job": "route", "model": "m", "seconds": 1}])
+        store.save(chat, self.user_dir())
+        self.assertIn('data-reveal="fast"', self.client.get(f"/chats/{chat.id}/status").get_data(as_text=True))
 
     def test_a_second_message_waits_for_the_reply(self):
         chat = self.saved_chat()

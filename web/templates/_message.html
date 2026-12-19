@@ -1,5 +1,12 @@
-<article id="m{{ number }}" class="message {{ message.role }}">
+{#- One message. A reply with a layout (chat.layouts, 1.3.0) is laid out
+   by _layout.html, any other is its plain text. reveal ("model" or
+   "fast") is set only for a reply that has just arrived: app.js shows it
+   word by word at that pace. -#}
+{% set shown = chat.layouts.get(number | string) if chat and message.role == "assistant" else None -%}
+<article id="m{{ number }}" class="message {{ message.role }}"{% if reveal %} data-reveal="{{ reveal }}"{% endif %}>
   <strong>{{ "You" if message.role == "user" else "Assistant" }}</strong>
-  <pre>{{ message.text }}</pre>
+  <div class="message-body">
+    {%- if shown %}{% include "_layout.html" %}{% else %}<pre>{{ message.text }}</pre>{% endif -%}
+  </div>
   {% if message.role == "assistant" and chat %}{% include "_flag.html" %}{% endif %}
 </article>

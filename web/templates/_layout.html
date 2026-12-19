@@ -1,0 +1,15 @@
+{#- A reply laid out (chat/layout.py): shown is its layout, {"blocks": [...]}.
+   Each run of one section of a recipe (intro, ingredients, steps, notes)
+   is a box that can be closed and opened again; every one starts open.
+   Blocks are dicts, so their fields are read as block["items"]: in Jinja,
+   block.items would be the dict's own items method. -#}
+{% for section, run in shown["blocks"] | sections %}
+  {% if section %}
+  <details class="section section-{{ section }}" open>
+    <summary>{{ section_names.get(section, section) }}</summary>
+    {% with blocks = run %}{% include "_blocks.html" %}{% endwith %}
+  </details>
+  {% else %}
+  {% with blocks = run %}{% include "_blocks.html" %}{% endwith %}
+  {% endif %}
+{% endfor %}

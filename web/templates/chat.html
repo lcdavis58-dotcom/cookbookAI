@@ -47,7 +47,10 @@
 <main>
   <header class="chat-header">
     <a class="to-chats" href="#chat-list">Chats</a>
-    <h1>{{ chat.title if chat and chat.title else "New chat" }}</h1>
+    <div class="chat-heading">
+      <h1>{{ chat.title if chat and chat.title else "New chat" }}</h1>
+      {% include "_focus.html" %}
+    </div>
     {% if chat %}
     <details class="rename">
       <summary aria-label="Rename this chat" title="Rename this chat">

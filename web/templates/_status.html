@@ -21,4 +21,4 @@
 {% else %}
 <div id="status">{% if status and status.quick %}{% include "_quick_replies.html" %}{% endif %}</div>
 {% endif %}
-{% if oob %}{% include "_send_button.html" %}{% endif %}
+{% if oob %}{% include "_send_button.html" %}{% include "_focus.html" %}{% endif %}

@@ -11,6 +11,8 @@ matching, and follow up on what was said before.
     chat/state.py    what a chat remembers, and how each action's result
                      updates it
     chat/reply.py    the chat's wording of each result
+    chat/layout.py   how the website lays a reply out (a recipe, a scaled
+                     recipe, a list), saved beside its text
     chat/store.py    saving chats to CHATS_DIR and loading them again
     chat/flags.py    replies flagged as wrong, kept apart from the chats in
                      FLAGS_DIR, and the summaries tools/flagged.py writes
