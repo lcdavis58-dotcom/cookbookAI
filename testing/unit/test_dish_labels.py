@@ -73,6 +73,52 @@ class KeywordTest(unittest.TestCase):
         self.dir.cleanup()
 
 
+class DropPartsTest(unittest.TestCase):
+    """Flags gs3zu and a7mhc (1.3.0): whole dishes labeled by the frosting,
+    filling or sauce in them."""
+    TYPES = dict(TYPES,
+                 tart={"title_words": ["tart"]}, cake={"title_words": ["cake"]}, sauce={"title_words": ["sauce"]},
+                 frosting={"title_words": ["frosting", "glaze"], "part": True},
+                 filling={"title_words": ["filling", "curd"], "part": True},
+                 **{"dessert sauce": {"title_words": ["syrup"], "part": True}})
+
+    def drop(self, labels, title):
+        return dish_labels.drop_parts(set(labels), entry("a", title), self.TYPES)
+
+    def test_whole_dish_loses_its_part(self):
+        self.assertEqual(self.drop(["tart", "dessert sauce"], "Blackberry Caramel Tart"), {"tart"})
+        self.assertEqual(self.drop(["tart", "filling"], "Meyer Lemon Tart"), {"tart"})
+        self.assertEqual(self.drop(["cake", "frosting"], "Birthday Layer Cake"), {"cake"})
+
+    def test_part_named_in_the_title_is_kept(self):
+        self.assertEqual(self.drop(["cake", "frosting"], "Chocolate Cake with Fudge Frosting"), {"cake", "frosting"})
+        self.assertEqual(self.drop(["pie", "filling"], "Lemon Curd Pie"), {"pie", "filling"})
+
+    def test_a_word_of_the_parts_name_keeps_it(self):
+        # "sauce" is its own (savory) type, but names the dessert sauce too.
+        self.assertEqual(self.drop(["dessert sauce"], "Basic Caramel Sauce"), {"dessert sauce"})
+
+    def test_part_titles_keep_their_labels(self):
+        # The last word names only a part, so nothing whole is named.
+        self.assertEqual(self.drop(["filling", "frosting"], "Mint Cheesecake Filling"), {"filling", "frosting"})
+
+    def test_no_dish_named(self):
+        self.assertEqual(self.drop(["filling"], "Floating Islands"), {"filling"})
+
+    def test_label_dishes_falls_back_on_the_title(self):
+        # The model said only "filling": dropped, so the title's type is used.
+        entries = [entry("a", "Classic Filled Tart")]
+        with tempfile.TemporaryDirectory() as folder:
+            dish_labels.label_dishes(entries, path=os.path.join(folder, "labels.json"),
+                                     ask=Model({"a": ["filling"]}), types=self.TYPES,
+                                     log=lambda *_: None, overrides={})
+        self.assertEqual(entries[0]["dishes"], ["tart"])
+
+    def test_real_types_mark_the_parts(self):
+        parts = {name for name, info in dish_labels.load_types().items() if info.get("part")}
+        self.assertEqual(parts, {"frosting", "filling", "dessert sauce"})
+
+
 class LabelModelTest(unittest.TestCase):
     def test_label_model_when_pulled(self):
         with mock.patch.object(dish_labels, "LABEL_MODEL", "big"), mock.patch.object(dish_labels, "CHAT_MODEL", "small"),                 mock.patch.object(dish_labels.models, "installed", return_value=True):
@@ -376,7 +422,8 @@ class DiagnosticTest(unittest.TestCase):
         types = dish_labels.load_types()
         for (title, _book), fixed in dish_labels.load_overrides().items():
             with self.subTest(title=title):
-                self.assertTrue(fixed)
+                # [] is allowed: no type fits (Brown Butter, the streusels; user, 2026-12-19).
+                self.assertIsInstance(fixed, list)
                 self.assertLessEqual(set(fixed), set(types))
 
     def test_the_key_uses_known_types(self):

@@ -145,6 +145,78 @@ class DishAndFilterTest(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertEqual(by_title[("Momofuku Milk Bar", title)]["dishes"], [dish])
 
+    def test_whole_dishes_arent_their_parts(self):
+        # Flags gs3zu and a7mhc (1.3.0): the title rule (drop_parts) and
+        # the overrides keep whole dishes out of the frosting, filling and
+        # dessert sauce lists.
+        by_title = {(e["book"], e["title"]): e for e in self.index}
+        parts = {"frosting", "filling", "dessert sauce"}
+        for book, title in (("What's For Dessert", "Coffee Stracciatella Semifreddo"),
+                            ("The Book On Pie", "Caramelized Pie Crust"),
+                            ("Dessert Person", "Blackberry Caramel Tart"), ("Dessert Person", "Meyer Lemon Tart"),
+                            ("Genius Desserts", "Tiramisu"), ("Momofuku Milk Bar", "Birthday Layer Cake"),
+                            ("The Complete Cooking For Two Cookbook", "Classic Filled Omelet"),
+                            ("Savory Baking", "Brown Butter")):
+            with self.subTest(title=title):
+                self.assertFalse(parts & set(by_title[(book, title)]["dishes"]))
+        # A sauce named as one keeps its type.
+        self.assertIn("dessert sauce", by_title[("Ratio", "Basic Caramel Sauce")]["dishes"])
+
+    def test_narrow_counts_are_what_picking_gives(self):
+        # Flag exxq9 (1.3.0): "cake (22)" listed 30.
+        state = ChatState.new()
+        asked = turn.respond(state, "show me recipes that use buttermilk")
+        offered = state.focus.pending.options[:2]
+        for pick in offered:
+            with self.subTest(pick=pick):
+                fresh = ChatState.new()
+                turn.respond(fresh, "show me recipes that use buttermilk")
+                picked = turn.respond(fresh, pick)
+                shown = len(picked.result.choices) + len(picked.result.rest)
+                self.assertIn(f"{pick} ({shown})", asked.text)
+
+    def test_a_books_recipes(self):
+        # Flag 8b2ld (1.3.0).
+        for message in ("show me the recipes from milk bar", "milk bar recipes"):
+            with self.subTest(message=message):
+                reply = turn.respond(ChatState.new(), message)
+                self.assertEqual(reply.route.mode, "book")
+                self.assertEqual({c.book for c in reply.route.choices}, {"Momofuku Milk Bar"})
+                self.assertIn("recipes from Momofuku Milk Bar", reply.text)
+
+    def test_just_filling_recipes(self):
+        # Flag uqmhf (1.3.0): "filling recipes" got an excerpt answer.
+        reply = turn.respond(ChatState.new(), "filling recipes")
+        self.assertEqual((reply.route.how, reply.route.mode), ("rule", "list"))
+        self.assertGreater(len(reply.result.choices) + len(reply.result.rest), 10)
+
+    @unittest.skip("flag 3szr4 (1.3.1), not fixed yet: request words read as title words")
+    def test_narrowing_to_a_book_with_request_words(self):
+        state = ChatState.new()
+        turn.respond(state, "show me cookie recipes")
+        reply = turn.respond(state, "show me just the ones from milk bar")
+        self.assertEqual({c.book for c in reply.result.choices + reply.result.rest}, {"Momofuku Milk Bar"})
+
+    @unittest.skip("flag ftxiu (1.3.1), not fixed yet: request words read as title words")
+    def test_narrowing_with_request_words(self):
+        state = ChatState.new()
+        turn.respond(state, "show me recipes that use buttermilk")
+        reply = turn.respond(state, "just show me cakes")
+        self.assertEqual(reply.route.mode, "choose")
+
+    @unittest.skip("flag dk5u2 (1.3.1), not fixed yet: 'let me see' isn't a list request")
+    def test_let_me_see_my_recipes(self):
+        reply = turn.respond(ChatState.new(), "let me see my filling recipes")
+        self.assertEqual((reply.route.how, reply.route.mode), ("rule", "list"))
+
+    @unittest.skip("flag d0c6s (1.3.1), not fixed yet: a numbered list can't be cut to one book")
+    def test_a_list_cut_to_one_book(self):
+        state = ChatState.new()
+        turn.respond(state, "show me filling recipes")
+        reply = turn.respond(state, "show me just the ones from milk bar")
+        self.assertEqual(reply.result.kind, "choices")
+        self.assertEqual({c.book for c in reply.result.choices + reply.result.rest}, {"Momofuku Milk Bar"})
+
     def test_pumpkin_pies_and_half_and_half(self):
         state = ChatState.new()
         turn.respond(state, "what pumpkin pie recipes do i have")

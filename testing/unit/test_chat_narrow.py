@@ -62,6 +62,30 @@ class SuggestTest(unittest.TestCase):
         self.assertNotIn("cookies", [w for w, _ in words])
         self.assertEqual(books, [("Cookie Book", 20), ("Pie Book", 14)])
 
+    def test_counts_are_what_picking_gives(self):
+        # Flag exxq9 (1.3.0): "cake (22)" listed 30, since the count left
+        # out "with ..." tails and recipes labeled cake but not titled so.
+        entries = ([entry(f"c{i}", f"Vanilla Cake {i}", dishes=("cake",)) for i in range(4)]
+                   + [entry(f"u{i}", f"Lemon Cupcakes {i}", dishes=("cake",)) for i in range(3)]
+                   + [entry(f"b{i}", f"Brownies {i} with Cake Frosting", dishes=("bar",)) for i in range(2)]
+                   + [entry(f"p{i}", f"Apple Pie {i}", dishes=("pie",)) for i in range(5)])
+        pool = candidates_from_index(entries)
+        words, _ = narrow.suggest(pool, "recipes")
+        for phrase, n in words:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(n, len(narrow.by_title_or_book(phrase, pool)))
+        self.assertIn(("cake", 9), words)
+
+    def test_same_recipes_offered_once(self):
+        entries = ([entry(f"c{i}", f"{flavor} Cake", dishes=("cake",))
+                    for i, flavor in enumerate(("Vanilla", "Lemon", "Honey"))]
+                   + [entry(f"s{i}", f"{flavor} Cakes", dishes=("cake",))
+                      for i, flavor in enumerate(("Spice", "Rice", "Corn"))]
+                   + [entry(f"p{i}", f"Apple Pie {i}", dishes=("pie",)) for i in range(5)])
+        words, _ = narrow.suggest(candidates_from_index(entries), "recipes")
+        offered = [w for w, _ in words]
+        self.assertEqual(len([w for w in offered if w in ("cake", "cakes")]), 1)
+
     def test_one_book_isnt_offered(self):
         _, books = narrow.suggest(COOKIES[:12], "cookie")
         self.assertEqual(books, [])

@@ -28,6 +28,9 @@ NARROW_OVER = 30
 # Title words offered, and books.
 MOST_WORDS = 5
 MOST_BOOKS = 3
+# Offers counted the way her answer is read, the most common first (see
+# suggest).
+RECOUNTED = 4 * MOST_WORDS
 # A suggestion has to cover at least this many recipes, and leave some out.
 MIN_SHARED = 2
 # How often two words have to come together to be offered as one phrase.
@@ -72,6 +75,21 @@ def suggest(recipes, what):
             chosen.append((phrase, n))
             covered |= {w for w in (a, b) if singles[w] <= n / TOGETHER}
     chosen += [(w, n) for w, n in singles.items() if w not in covered and MIN_SHARED <= n < total]
+    # The number shown is how many she gets by picking it: counted the
+    # way her answer is read (by_title_or_book: the whole title and the
+    # dish labels), not the title cores the offers were chosen from, or
+    # "cake (22)" lists 30 (flag exxq9, 1.3.0). Only the likeliest are
+    # recounted: a listing per word of a long list is slow.
+    chosen.sort(key=lambda pn: (-pn[1], -len(pn[0].split()), pn[0]))
+    # An offer picking the same recipes as one before it isn't offered
+    # again ("cake" and "cakes" both pick every cake).
+    recounted, seen = [], set()
+    for phrase, _ in chosen[:RECOUNTED]:
+        found = frozenset(c.key for c in by_title_or_book(phrase, recipes) or [])
+        if MIN_SHARED <= len(found) < total and found not in seen:
+            seen.add(found)
+            recounted.append((phrase, len(found)))
+    chosen = recounted
     # Most common first; a tie goes to the phrase, then alphabetical.
     chosen.sort(key=lambda pn: (-pn[1], -len(pn[0].split()), pn[0]))
     books = Counter(c.book for c in recipes).most_common(MOST_BOOKS)

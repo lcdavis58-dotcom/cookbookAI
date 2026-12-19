@@ -21,6 +21,11 @@ title words is in the recipe's title or chapter: every doughnut in the
 books says so, and the model gave "doughnut" to croissants, kolaches and
 a cubed steak (2026-11-25).
 
+A "part" type (frosting, filling, dessert sauce) is dropped when the
+title's last word names a whole dish and the title doesn't name the
+part (drop_parts): the model labels a whole dish by the frosting,
+filling or sauce in it ("Blackberry Caramel Tart" a dessert sauce).
+
 The model's labels are kept in DISH_LABELS_PATH with a hash of what it
 was shown, so a rebuild only asks about recipes that are new or changed.
 Changing the prompt or the model relabels everything (about 80 minutes
@@ -150,6 +155,24 @@ def title_dishes(entry, types):
     forms = word_forms(last)
     return sorted(name for name, info in types.items()
                   if any(word_forms(w) & forms for w in [name] + info.get("title_words", []) if " " not in w))
+
+
+def drop_parts(labels, entry, types):
+    """labels without the "part" types (frosting, filling, dessert sauce)
+    when the title's last word names a whole dish and the title doesn't
+    name the part: the model labels "Blackberry Caramel Tart" a dessert
+    sauce and "Meyer Lemon Tart" a filling, for what's in them (flags
+    gs3zu, a7mhc, 2026-12-19). "Chocolate Cake with Fudge Frosting" and
+    "Mint Cheesecake Filling" keep theirs, and so does any title with a
+    word of the part's name: "Basic Caramel Sauce" ends in the savory
+    "sauce" type but is still a dessert sauce."""
+    wholes = [t for t in title_dishes(entry, types) if not types[t].get("part")]
+    if not wholes:
+        return set(labels)
+    title = entry.get("title") or ""
+    return {label for label in labels
+            if not (types.get(label) or {}).get("part")
+            or _named_in(title, _names(types[label], label) + label.split())}
 
 
 def with_implied(labels, types):
@@ -420,7 +443,7 @@ def label_dishes(entries, path=DISH_LABELS_PATH, ask=ask_model, types=None, log=
         # The title only when the model has nothing: see the module docstring.
         # needs_name first, so a recipe whose only type it drops falls
         # back on its title ("Tartar Sauce" given only "dressing").
-        model = keep_named(model, entry, types)
+        model = drop_parts(keep_named(model, entry, types), entry, types)
         labels = (model or set(title_dishes(entry, types))) | set(title_keywords(entry, types))
         entry["dishes"] = with_implied(keep_named(labels, entry, types), types)
         fixed = override_for(entry, overrides)
