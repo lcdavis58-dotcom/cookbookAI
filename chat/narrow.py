@@ -49,7 +49,26 @@ _LEAD_RE = re.compile(
     r"look\s+at|go\s+with|go\s+to)\b"
     r"|i(?:'?d|\s+would)?\s+(?:want|like|wanna|need)(?:\s+to\s+(?:see|look\s+at|have))?\b"
     r"|i'?ll\s+(?:take|have)\b)\s*", re.I)
-_TAIL_RE = re.compile(r"[,\s]*(?:please|instead|then|thanks|thank\s+you)?\s*[.!?]*\s*$", re.I)
+# Courtesy at the end of a reply, taken off by _without_tail. Not a
+# regex: one ending in "\s*...\s*$" backtracks from every position on a
+# long run of spaces (CodeQL, 1.3.2).
+_TAIL_WORDS = ("please", "instead", "then", "thanks", "thank you")
+_TAIL_MARKS = " \t\r\n,.!?"
+
+
+def _without_tail(text):
+    """text without trailing punctuation and courtesy words: "the chicken
+    ones, please!" -> "the chicken ones"."""
+    while True:
+        shorter = text.rstrip(_TAIL_MARKS)
+        lower = shorter.lower()
+        for word in _TAIL_WORDS:
+            if lower.endswith(word) and (len(lower) == len(word) or not lower[-len(word) - 1].isalnum()):
+                shorter = shorter[:-len(word)]
+                break
+        if shorter == text:
+            return text
+        text = shorter
 
 
 def without_request(message):
@@ -62,7 +81,7 @@ def without_request(message):
         if shorter == text:
             break
         text = shorter
-    return _TAIL_RE.sub("", text).strip() or message.strip()
+    return _without_tail(text).strip() or message.strip()
 
 
 # A reply pointing into a list on screen: "the chicken ones", "just

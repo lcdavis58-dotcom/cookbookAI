@@ -124,23 +124,25 @@ LIST_RES = tuple(re.compile(p, re.I) for p in (
 ))
 # Going back to a list (1.3.2, flags j6la5, 3w6b3): "back", "go back to
 # the list", "show me the last list again", "previous list".
-BACK_RE = re.compile(r"^\s*(?:(?:ok(?:ay)?|no|nope|never\s*mind|actually|oh|hmm+)\s*[,.!]?\s*)*(?:please\s+)?"
-                     r"(?:(?:go|take\s+me|bring\s+me|get\s+me)\s+)?back(?:\s+to\s+(?:the|that|my)\s+"
-                     r"(?:last\s+|previous\s+|other\s+|whole\s+)?(?:list|menu|recipes|results|options))?"
-                     r"(?:\s+please)?\s*[.!]*\s*$"
-                     r"|^\s*(?:(?:show|give)\s+me\s+)?(?:the\s+)?(?:last|previous|other)\s+(?:list|menu)(?:\s+again)?"
-                     r"\s*[.!]*\s*$", re.I)
+# Both are linear on any message: every separator is one character class
+# matched once, never two optional runs of spaces side by side, which made
+# "hmm hmm hmm ..." take exponential time (CodeQL, 1.3.2).
+_BACK_LEAD = (r"^[\s,.!]*(?:(?:ok(?:ay)?|no|nope|never\s?mind|actually|oh|hmm+)[\s,.!]+)*"
+              r"(?:please\s+)?")
+_TO_THE_LIST = (r"\s+to\s+(?:the|that|my)\s+(?:(?:last|previous|other|whole)\s+)?"
+                r"(?:list|menu|recipes|results|options)")
+BACK_RE = re.compile(_BACK_LEAD + r"(?:(?:go|take\s+me|bring\s+me|get\s+me)\s+)?back(?:" + _TO_THE_LIST + r")?"
+                     r"(?:\s+please)?[\s.!]*$"
+                     r"|^\s*(?:(?:show|give)\s+me\s+)?(?:the\s+)?(?:last|previous|other)\s+(?:list|menu)"
+                     r"(?:\s+again)?[\s.!]*$", re.I)
 # Going back, then something to do there (flag 0y6i6, 1.3.2): "nevermind,
 # go back and show me the pies", "back to the list, then the chocolate
 # ones". rest is read against the list gone back to.
 # "back" needs "go" before it, "to the list" after it, or a comma, so a
 # title starting "Back to Basics" or "Back and Forth" isn't going back.
-BACK_THEN_RE = re.compile(r"^\s*(?:(?:ok(?:ay)?|no|nope|never\s*mind|actually|oh|hmm+)\s*[,.!]?\s*)*(?:please\s+)?"
-                          r"(?:(?:(?:go|take\s+me|bring\s+me|get\s+me)\s+back(?:\s+to\s+(?:the|that|my)\s+"
-                          r"(?:last\s+|previous\s+|other\s+|whole\s+)?(?:list|menu|recipes|results|options))?)"
-                          r"|back\s+to\s+(?:the|that|my)\s+(?:last\s+|previous\s+|other\s+|whole\s+)?"
-                          r"(?:list|menu|recipes|results|options)|back(?=\s*[,;.]))"
-                          r"\s*(?:[,;.]\s*|\s)(?:and\s+(?:then\s+)?|then\s+|&\s+)?(?P<rest>\S.*)$", re.I)
+BACK_THEN_RE = re.compile(_BACK_LEAD + r"(?:(?:go|take\s+me|bring\s+me|get\s+me)\s+back(?:" + _TO_THE_LIST + r")?"
+                          r"|back" + _TO_THE_LIST + r"|back(?=\s*[,;.]))"
+                          r"[\s,;.]+(?:(?:and(?:\s+then)?|then|&)\s+)?(?P<rest>\S.*)$", re.I)
 # Just "<dish> recipes", without "show me" (flag uqmhf, 1.3.0): "filling
 # recipes", "my cookie recipes from the cookie book". Only a few words
 # naming a dish (BARE_LIST_WORDS), so a sentence ending in "recipes" isn't

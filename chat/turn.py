@@ -5,6 +5,7 @@ remember), words the reply (chat/reply.py), and saves again with the
 reply, how it was routed and how long each model call took.
 """
 
+import re
 from dataclasses import dataclass
 
 from actions import ask, match, scale
@@ -144,8 +145,21 @@ def go_back(state, router, route):
     return TurnResult(reply.render("ask", result), "ask", result, route, layout.of("ask", result))
 
 
+_SPACES_RE = re.compile(r"\s+")
+
+
+def tidy_spaces(message):
+    """message with each run of whitespace as one character: a line break
+    if the run had one (ingredients typed one per line), else a space. The
+    rules' patterns then never see a long run of spaces, which some of them
+    take polynomial time over (a 4,000-character message of spaces; CodeQL,
+    1.3.2). The saved message keeps what she typed."""
+    return _SPACES_RE.sub(lambda m: "\n" if "\n" in m.group() else " ", message).strip()
+
+
 def respond(state, message, candidates=None):
     """Route and answer a message, updating state (not saving it)."""
+    message = tidy_spaces(message)
     router = Router(state, candidates)
     route = router.route(message)
     if route.action == "reply":

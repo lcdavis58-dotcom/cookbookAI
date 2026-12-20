@@ -272,3 +272,30 @@ class QuickBackTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostileMessageTest(unittest.TestCase):
+    """CodeQL (1.3.2): patterns that backtracked badly on long runs of
+    spaces or repeated filler words. Every message is routed in well
+    under a second at the website's 4,000-character limit."""
+    LIMIT = 4000
+    MESSAGES = (" " * LIMIT + "x", "hmm " * (LIMIT // 4) + "!", "ok" + " " * LIMIT + "!x",
+                "go back" + " " * LIMIT + "x", "nevermind, " * (LIMIT // 11) + "back", ", " * (LIMIT // 2) + "?x",
+                "a " * (LIMIT // 2) + "recipes x!", "\n" * LIMIT + "x", "just " * (LIMIT // 5) + "please")
+
+    def test_patterns_are_fast(self):
+        import time
+        from chat import router
+        patterns = [router.BACK_RE, router.BACK_THEN_RE, router.BARE_LIST_RE, router.DISH_FILTER_RE]
+        for message in self.MESSAGES:
+            with self.subTest(message=message[:20]):
+                tidy = turn.tidy_spaces(message)
+                start = time.perf_counter()
+                for pattern in patterns:
+                    pattern.match(tidy)
+                narrow.without_request(message)
+                self.assertLess(time.perf_counter() - start, 1.0)
+
+    def test_tidy_spaces(self):
+        self.assertEqual(turn.tidy_spaces("  just   show me \t cakes  "), "just show me cakes")
+        self.assertEqual(turn.tidy_spaces("eggs\n\n  flour \nsugar"), "eggs\nflour\nsugar")
