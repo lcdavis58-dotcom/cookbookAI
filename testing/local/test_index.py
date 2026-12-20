@@ -190,32 +190,77 @@ class DishAndFilterTest(unittest.TestCase):
         self.assertEqual((reply.route.how, reply.route.mode), ("rule", "list"))
         self.assertGreater(len(reply.result.choices) + len(reply.result.rest), 10)
 
-    @unittest.skip("flag 3szr4 (1.3.1), not fixed yet: request words read as title words")
+    # Flag 3szr4 (1.3.1), fixed in 1.3.2.
     def test_narrowing_to_a_book_with_request_words(self):
         state = ChatState.new()
         turn.respond(state, "show me cookie recipes")
         reply = turn.respond(state, "show me just the ones from milk bar")
         self.assertEqual({c.book for c in reply.result.choices + reply.result.rest}, {"Momofuku Milk Bar"})
 
-    @unittest.skip("flag ftxiu (1.3.1), not fixed yet: request words read as title words")
+    # Flag ftxiu (1.3.1), fixed in 1.3.2.
     def test_narrowing_with_request_words(self):
         state = ChatState.new()
         turn.respond(state, "show me recipes that use buttermilk")
         reply = turn.respond(state, "just show me cakes")
         self.assertEqual(reply.route.mode, "choose")
 
-    @unittest.skip("flag dk5u2 (1.3.1), not fixed yet: 'let me see' isn't a list request")
+    # Flag dk5u2 (1.3.1), fixed in 1.3.2.
     def test_let_me_see_my_recipes(self):
         reply = turn.respond(ChatState.new(), "let me see my filling recipes")
         self.assertEqual((reply.route.how, reply.route.mode), ("rule", "list"))
 
-    @unittest.skip("flag d0c6s (1.3.1), not fixed yet: a numbered list can't be cut to one book")
+    # Flag d0c6s (1.3.1), fixed in 1.3.2.
     def test_a_list_cut_to_one_book(self):
         state = ChatState.new()
         turn.respond(state, "show me filling recipes")
         reply = turn.respond(state, "show me just the ones from milk bar")
         self.assertEqual(reply.result.kind, "choices")
         self.assertEqual({c.book for c in reply.result.choices + reply.result.rest}, {"Momofuku Milk Bar"})
+
+    def test_back_to_an_earlier_menu(self):
+        # Flag j6la5: "nevermind, show me the chicken ones" after picking cake.
+        state = ChatState.new()
+        turn.respond(state, "show recipes that use buttermilk")
+        turn.respond(state, "cake")
+        reply = turn.respond(state, "nevermind, show me the chicken ones")
+        self.assertEqual(reply.route.how, "rule")
+        self.assertTrue(reply.result.choices)
+        self.assertTrue(all("chicken" in c.title.lower() or "chicken" in c.payload.get("dishes", [])
+                            for c in reply.result.choices + reply.result.rest))
+
+    def test_a_list_item_after_opening_another(self):
+        # Flag 3w6b3.
+        state = ChatState.new()
+        turn.respond(state, "show me filling recipes")
+        turn.respond(state, "show me the chocolate hazelnut ganache")
+        reply = turn.respond(state, "mint cheesecake")
+        self.assertEqual(reply.result.recipe.title, "Mint Cheesecake Filling")
+
+    def test_text_the_pdfs_got_wrong(self):
+        # Flag d7r4d, and Milk Bar's recipes running on into the next chapter.
+        whipped = turn.respond(ChatState.new(), "show me the classic whipped cream recipe").text
+        self.assertIn("Make Ahead and Storage", whipped)
+        self.assertNotIn("Mak", whipped)
+        skin = turn.respond(ChatState.new(), "show me cream cheese skin").text
+        self.assertNotIn("OceanofPDF", skin)
+        self.assertNotIn("brittle", skin)
+
+    # Flag 89c7o, found testing 1.3.2, fixed in it.
+    def test_just_the_ones_that_use(self):
+        state = ChatState.new()
+        turn.respond(state, "show me filling recipes")
+        reply = turn.respond(state, "show me just the ones that use buttermilk")
+        self.assertNotIn("just recipes", reply.text)
+        self.assertEqual(reply.route.detail.split(" ")[:2], ["filter", "list"])
+
+    # Flag 0y6i6, found testing 1.3.2, fixed in it.
+    def test_go_back_and_then(self):
+        state = ChatState.new()
+        for message in ("show me recipes that use buttermilk", "show me the chicken ones"):
+            turn.respond(state, message)
+        reply = turn.respond(state, "nevermind, go back and show me the pies")
+        self.assertIn("pie", reply.text.splitlines()[0])
+        self.assertNotIn("Want to narrow it down?", reply.text)
 
     def test_pumpkin_pies_and_half_and_half(self):
         state = ChatState.new()

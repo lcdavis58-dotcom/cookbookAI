@@ -39,9 +39,68 @@ TOGETHER = 0.7
 SHOW_ALL_RE = re.compile(r"^\s*(?:(?:ok(?:ay)?|just|fine|no)[,\s]+)*(?:show|list|give)?\s*(?:me\s+)?"
                          r"(?:them\s+)?(?:all|every\s*(?:one|thing)|the\s+whole\s+list|everything)"
                          r"(?:\s+of\s+them)?(?:\s+(?:of\s+)?them)?(?:\s+please)?\s*[.!]*\s*$", re.I)
+# Asking words at the start of a reply, taken off before it's read
+# (1.3.2, flags ftxiu, dk5u2): "just show me cakes", "let me see my
+# filling recipes", "can you show me the ones from milk bar".
+_LEAD_RE = re.compile(
+    r"^\s*(?:(?:no|nope)\s*[,.!]|(?:ok(?:ay)?|never\s*mind|nvm|actually|hmm+|well|so|and|but|oh|please|just|only|maybe)\b[,.!]?"
+    r"|(?:(?:can|could|would|will)\s+(?:you|i|we)\s+(?:please\s+)?|please\s+)?"
+    r"(?:show(?:\s+me)?|let\s+me\s+(?:see|look\s+at|have)|give\s+me|list|pull\s+up|get\s+me|see|find(?:\s+me)?|"
+    r"look\s+at|go\s+with|go\s+to)\b"
+    r"|i(?:'?d|\s+would)?\s+(?:want|like|wanna|need)(?:\s+to\s+(?:see|look\s+at|have))?\b"
+    r"|i'?ll\s+(?:take|have)\b)\s*", re.I)
+# Courtesy at the end of a reply, taken off by _without_tail. Not a
+# regex: one ending in "\s*...\s*$" backtracks from every position on a
+# long run of spaces (CodeQL, 1.3.2).
+_TAIL_WORDS = ("please", "instead", "then", "thanks", "thank you")
+_TAIL_MARKS = " \t\r\n,.!?"
+
+
+def _without_tail(text):
+    """text without trailing punctuation and courtesy words: "the chicken
+    ones, please!" -> "the chicken ones"."""
+    while True:
+        shorter = text.rstrip(_TAIL_MARKS)
+        lower = shorter.lower()
+        for word in _TAIL_WORDS:
+            if lower.endswith(word) and (len(lower) == len(word) or not lower[-len(word) - 1].isalnum()):
+                shorter = shorter[:-len(word)]
+                break
+        if shorter == text:
+            return text
+        text = shorter
+
+
+def without_request(message):
+    """message without the asking words at its start and the courtesy at
+    its end: "nevermind, just show me the chicken ones please" -> "the
+    chicken ones"."""
+    text = message
+    while True:
+        shorter = _LEAD_RE.sub("", text, count=1)
+        if shorter == text:
+            break
+        text = shorter
+    return _without_tail(text).strip() or message.strip()
+
+
+# A reply pointing into a list on screen: "the chicken ones", "just
+# those from milk bar", "only the chocolate ones". Not "the one from
+# dessert person", which picks one (router.from_book_rule, pick_from).
+POINTING_RE = re.compile(r"\b(?:ones|those|these|them)\b|^\s*(?:(?:the|any|all)\s+)?(?:from|in|by)\s+", re.I)
+JUST_RE = re.compile(r"^\s*(?:(?:ok(?:ay)?|no|never\s*mind|actually)[,\s]+)*(?:just|only)\b", re.I)
+
+
+def points_into_list(message):
+    """Whether a reply narrows the list on screen rather than asking for
+    something new: "the chicken ones", "just the cakes", "from milk bar"."""
+    return bool(POINTING_RE.search(without_request(message)) or JUST_RE.match(message))
+
+
 # Words in an answer that only point ("a chocolate chip one").
 POINTING_WORDS = frozenset("""a an the one ones kind kinds type sort something some that those with any
-    like maybe how about what i want id i'd please recipe recipes from in by book""".split())
+    like maybe how about what i want id i'd please recipe recipes from in by book cookbook which of them are
+    is there their whichever""".split())
 
 
 def _skip(word, dish_forms):
@@ -96,6 +155,32 @@ def suggest(recipes, what):
     return chosen[:MOST_WORDS], (books if len({c.book for c in recipes}) > 1 else [])
 
 
+def describe(words, what, books):
+    """What a cut-down list is: "chicken" in "recipes with buttermilk"
+    from no book -> "chicken recipes with buttermilk". A plural she typed
+    stands in for "recipes": "cakes with buttermilk", not "cakes recipes"."""
+    if words and what.startswith("recipes") and re.search(r"[^s]s$", words):
+        text = words + what[len("recipes"):]
+    else:
+        text = " ".join(filter(None, [words, what]))
+    return text + (f" from {' or '.join(books)}" if books else "")
+
+
+def recount(offered, recipes):
+    """(words, books) as suggest() gives them, for offers made before
+    (options()): going back to a narrowing menu shows the same ones."""
+    words, books = [], []
+    for option in offered:
+        if option == "show them all":
+            continue
+        if option.startswith("from "):
+            book = option[len("from "):]
+            books.append((book, sum(1 for c in recipes if c.book == book)))
+        else:
+            words.append((option, len(by_title_or_book(option, recipes) or [])))
+    return [w for w in words if w[1]], [b for b in books if b[1]]
+
+
 def question(count, what, words, books):
     """The reply asking her to narrow it down."""
     lines = [f"You have {count} {what}. Want to narrow it down?"]
@@ -114,15 +199,17 @@ def options(words, books):
 
 
 def title_words(message):
-    """The words of an answer that could be in a title: "a chocolate
-    chip one" -> "chocolate chip"."""
-    return " ".join(w for w in title_tokens(message) if w not in POINTING_WORDS)
+    """The words of an answer that could be in a title: "just a
+    chocolate chip one" -> "chocolate chip"."""
+    return " ".join(w for w in title_tokens(without_request(message)) if w not in POINTING_WORDS)
 
 
-def by_title_or_book(message, recipes):
+def by_title_or_book(message, recipes, books=None):
     """The recipes an answer names by title words or book; None when it
-    names neither (so it may be an ingredient, or something else)."""
-    books, rest = find_books(message, {c.book for c in recipes})
+    names neither (so it may be an ingredient, or something else). books:
+    every book she could name (default: the recipes' own), so a book with
+    none of them gives [] rather than None."""
+    books, rest = find_books(message, books or {c.book for c in recipes})
     words = title_words(rest)
     if words:
         found = list_titles(words, message, recipes)
@@ -130,3 +217,15 @@ def by_title_or_book(message, recipes):
     if books:
         return [c for c in recipes if c.book in books]
     return None
+
+
+def books_named(message, books):
+    """The books a reply names (find_books, cue word needed for part of
+    a name: "from milk bar")."""
+    return find_books(message, books)[0]
+
+
+def none_from(books, what):
+    """The reply when a book she named has none of a list's recipes
+    (flag 3szr4): "Momofuku Milk Bar has none of these cookie recipes"."""
+    return f"{' or '.join(books)} {'has' if len(books) == 1 else 'have'} none of these {what}."

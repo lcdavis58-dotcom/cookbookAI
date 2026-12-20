@@ -130,3 +130,46 @@ class VariationNamesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StoredTextTest(unittest.TestCase):
+    """1.3.2: what the PDFs got wrong in the stored text, fixed when it's
+    read and at ingest (flag d7r4d; Milk Bar's run-on chapters)."""
+
+    def test_book_on_pie_make_ahead_heading(self):
+        from books import PROFILES
+        text = "steps.\nM k Ah \ue0c4\n\ue0c4\ue0a5\nMak\ue0c7 Ahea\ue0c4 an\ue0c4 \ue0a5to\ue1feag\ue0c7\nKeeps 3 days."
+        self.assertEqual(PROFILES["book_on_pie"].clean_text(text), "steps.\nMake Ahead and Storage\nKeeps 3 days.")
+
+    def test_a_recipe_ends_where_the_chapter_does(self):
+        from books import PROFILES
+        text = "cream cheese skin\n3. Pour it out.\nOceanofPDF.com\nYou'd think because I'm from the South..."
+        self.assertEqual(PROFILES["milk_bar"].split_recipe_end(text),
+                         ("cream cheese skin\n3. Pour it out.", "You'd think because I'm from the South..."))
+        self.assertEqual(PROFILES["milk_bar"].stored_recipe(text), "cream cheese skin\n3. Pour it out.")
+
+    def test_elsewhere_only_the_watermark_goes(self):
+        # The Fearless Baker's is a page break inside a recipe.
+        from books import PROFILES
+        text = "Apricot Cream Cake\nfirst page\nOceanofPDF.com\nsecond page"
+        self.assertEqual(PROFILES["fearless_baker"].stored_recipe(text), "Apricot Cream Cake\nfirst page\nsecond page")
+
+    def test_stored_text_by_book(self):
+        from books import stored_text
+        text = "x\nOceanofPDF.com\nnext chapter"
+        self.assertEqual(stored_text(text, "Momofuku Milk Bar"), "x")
+        self.assertEqual(stored_text(text, "Momofuku Milk Bar", recipe=False), "x\nnext chapter")
+        self.assertEqual(stored_text(text, "The Fearless Baker"), "x\nnext chapter")
+
+    def test_ingest_keeps_what_ran_on_as_its_own_chunk(self):
+        from books import PROFILES
+        from ingest_utils.chunking import chunk_recipe_aware
+        milk_bar = PROFILES["milk_bar"]
+        profile = types.SimpleNamespace(
+            find_recipe_starts=lambda lines, layout=None: ([0], set()),
+            find_section_starts=lambda lines, layout, consumed: [],
+            split_recipe_end=milk_bar.split_recipe_end, clean_text=milk_bar.clean_text)
+        lines = ["cream cheese skin", "3. Pour it out.", "OceanofPDF.com", "You'd think because..."]
+        records = chunk_recipe_aware(lines, [(0, 1, True)], "Momofuku Milk Bar", profile)
+        self.assertEqual([(r[0], r[1]) for r in records],
+                         [("cream cheese skin\n3. Pour it out.", "recipe"), ("You'd think because...", "other")])

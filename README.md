@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/lcdavis58-dotcom/cookbookAI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lcdavis58-dotcom/cookbookAI/actions/workflows/ci.yml)
 
-Version 1.3.1
+Version 1.3.2
 
 A local, private assistant for your own cookbooks. It reads cookbook PDFs into a vector database, then lets you ask questions about the recipes, scale them up or down, and find what you can make, in a chat on the command line or a website for your household. All of it runs on your own hardware with [Ollama](https://ollama.com) and [Chroma](https://www.trychroma.com); nothing is sent to a cloud service unless you choose to reach the website through one (see [The website](#the-website)).
 
@@ -49,6 +49,8 @@ In a chat, "what pumpkin pie recipes do I have" (or just "pumpkin pie recipes") 
 Lists can be filtered by an ingredient: "do any of these use half and half" lists the ones that do and says how many don't, "which ones don't use eggs" or "without nuts" lists the ones that don't, and a dish and an ingredient work in one go ("a pumpkin pie without half and half", "do I have a whipped cream recipe that uses chocolate"). An ingredient counts wherever it is: in a crust or other sub-recipe the recipe calls for ("in All-Buttah Pie Dough"), on an optional line, as one choice of a line ("heavy cream or half-and-half", so it can do without it), or in the title ("Chocolate Whipped Cream" uses cocoa). A general name finds its kinds ("chocolate" finds bittersweet chocolate and chocolate chips), except the ones that are different foods (white chocolate, `word_lists/universal/ingredient_varieties.json`). "Something with a pineapple flavor" lists the recipes with pineapple in the title.
 
 More than 30 recipes ("show me a cookie recipe" finds about 200) and it asks you to narrow them down, suggesting the title words and books they have most of. Answer with one of those or anything else, and it's read within the same recipes: "a chocolate chip one", "with peanut butter", "no nuts", "from dessert person", or "show them all". Narrowing again keeps what you said before.
+
+Any list on screen can be cut down the same way ("just the ones from milk bar", "only the chocolate ones"), and asking words are ignored ("just show me cakes", "let me see my filling recipes"); a book with none of the list's recipes says so. The last three lists are kept: "back" (or the "Back to the list" button under a recipe opened from a list) shows the list again, "back" once more the one before it, and "nevermind, show me the chicken ones" finds them in an earlier list or narrowing menu. A recipe on the list can still be named after opening another from it ("mint cheesecake"). When the rules can't read a reply to a list, the model reads it, choosing only among a pick, title words, a book, an ingredient to have or leave out, the whole list or going back; the answer is checked against the list before it's used (`chat/list_reader.py`).
 
 **Ask about a recipe** (`query.py`): finds a recipe by its title (forgiving of plurals, accents, typos, filler words and words written apart or together, "butter cream" for "Buttercream"; add "from <book>" to pick a book, misspelled, shortened or as an acronym like "sfah") or by semantic search, and answers using only the text of your books, with book and page citations. A variation printed inside a recipe finds that recipe, and the reply says so ("Brown Butter Cream Cheese Frosting is a variation of Classic Cream Cheese Frosting"). A question that names a recipe ("what can I substitute for buttermilk in the pancakes?") is answered from that recipe's text instead of showing it. When no title matches exactly, the closest one is shown if it's clearly the closest.
 
@@ -191,6 +193,8 @@ The unit tests (`testing/unit/`) run in CI on every pull request and cover 86% o
 
 Most books need only settings. Run `tools/diagnostics/book_report.py "<title>" --anchor "<yield line regex>"` to see the type size of the lines just above each yield line ("Makes ...", "YIELD: ..."), then write a `books/` module giving `TITLE_MIN_SIZE`, `YIELD_RE` and `INGREDIENT_STYLE` (one of the styles in `books/line_styles.py`), plus any of the other settings listed in `books/__init__.py` that the book needs. `books/fearless_baker.py` is a complete example. The shared engine (`books/engine.py`) does the rest; a module defines a function of its own only for something truly specific to the book (BraveTart's ingredient list end, for one).
 
+Where the PDF's text is wrong, a module can fix exact lines (`LINE_FIXES`: The Book On Pie's garbled "Make Ahead and Storage") and name the line where a recipe ends because a chapter does (`RECIPE_END_RE`: "OceanofPDF.com" in Momofuku Milk Bar, Ratio and Genius Desserts; what follows is stored as its own chunk). Both apply at ingest and whenever stored text is read, so a fix needs no re-ingest.
+
 Register the module in `books/__init__.py`, then add its title to `INGEST_BOOKS` in `ingest.py` (and to `BOOK_FILES` in `common/config.py` if it isn't there). Re-run `book_report.py` to check its recipes, groups and rejected lines, and `tools/diagnostics/structure_baseline.py compare` to check that a change didn't break the books already working.
 
 ## Releasing
@@ -206,7 +210,6 @@ Register the module in `books/__init__.py`, then add its title to `INGEST_BOOKS`
 
 ## Roadmap
 
-- **1.3.2:** go back to an earlier list or narrowing menu after opening a recipe ("nevermind, show me the chicken ones"); replies to a list read more reliably: request words are ignored ("just show me cakes", "let me see my filling recipes"), any list can be cut down by book or title words ("just the ones from milk bar"), a book with none says so, and the model reads a reply the rules can't (choosing only among what the list allows); headings garbled in the PDF text ("Mak Ahea an toag") and a recipe running on into the next chapter, unless they wait for the next re-ingest
 - **1.3.3:** change a recipe's dish type on the website, picking an existing type or adding a new one (today wrong types are fixed by hand in `dish_label_overrides.json`)
 - **1.4.0:** add your own recipes through a form on the website (title, yield, ingredients, steps); any account can add them, everyone shares them, they can be searched right away, and they rank first when they fit the question (the same boost later serves favorites). A weekly job rebuilds the index and backs up the added recipes
 - **1.5.0:** calorie counts for every recipe, from USDA FoodData Central: the whole recipe (and per serving when the yield is known), plus each ingredient's calories per 100 g, saying which ingredients weren't counted. You can replace an ingredient's calories with the number from the brand you buy, and every recipe using it updates; any recipe can switch an ingredient between your number and USDA's

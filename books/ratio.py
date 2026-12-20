@@ -68,3 +68,8 @@ def ingredient_end(lines, start):
 def _profile():
     from books import profile_for
     return profile_for("ratio")
+
+# The source PDF stamps "OceanofPDF.com" where each chapter ends, and the
+# next chapter's intro follows: in a recipe's text, it's where the recipe
+# ends (1.3.2; books/engine.Profile.split_recipe_end).
+RECIPE_END_RE = re.compile(r"^\s*OceanofPDF\.com\s*$", re.IGNORECASE)

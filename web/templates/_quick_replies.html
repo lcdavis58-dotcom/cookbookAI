@@ -35,6 +35,12 @@
   </div>
   {% endif %}
 
+  {% if status.quick.back %}
+  <div class="quick-row">
+    {{ tap(url, "Back to the list", status.quick.back) }}
+  </div>
+  {% endif %}
+
   {% if status.quick.have %}
   <p class="quick-label">Your ingredients</p>
   <div class="quick-row">
