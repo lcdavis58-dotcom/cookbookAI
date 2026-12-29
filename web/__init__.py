@@ -20,7 +20,7 @@ from werkzeug.routing import BaseConverter
 
 from chat import layout
 from chat.terminal import when
-from common.config import CHATS_DIR, FLAGS_DIR, USERS_PATH, WEB_SECRET_PATH
+from common.config import CHATS_DIR, DISH_EDITS_PATH, FLAGS_DIR, RECIPE_INDEX_PATH, USERS_PATH, WEB_SECRET_PATH
 from web import auth
 from web.answers import Answers, answer_chat
 from web.routes import CHAT_ID, bp
@@ -72,8 +72,17 @@ def create_app(chats_dir=CHATS_DIR, users_path=USERS_PATH, secret_path=WEB_SECRE
         # A page left open for hours must still work; the token lasts as
         # long as the login does.
         WTF_CSRF_TIME_LIMIT=None,
-        **(config or {}),
     )
+    # Where a dish type changed on the site is saved and written
+    # (match_utils/dish_edits.py), and whether shown recipes list their
+    # dish types at all (1.3.3): SHOW_DISH_TYPES=0 hides them, should the
+    # page get too busy once the types are trusted. config can set them.
+    app.config.update(
+        DISH_EDITS_PATH=DISH_EDITS_PATH,
+        RECIPE_INDEX_PATH=RECIPE_INDEX_PATH,
+        SHOW_DISH_TYPES=os.environ.get("SHOW_DISH_TYPES", "1") != "0",
+    )
+    app.config.update(config or {})
     app.url_map.converters["chat_id"] = ChatIdConverter
     app.jinja_env.filters["when"] = when
     app.jinja_env.filters["sections"] = layout.sections

@@ -22,7 +22,10 @@ from chat import flags, store  # noqa: E402
 from chat.state import ChatState, Numbered, Pending, RecipeRef  # noqa: E402
 from common import accounts, models  # noqa: E402
 from common.config import MODEL_TIMEOUT  # noqa: E402
+from match_utils import dish_labels  # noqa: E402
 from match_utils.matching import parse_have  # noqa: E402
+from match_utils.recipe_index import load_index, save_index  # noqa: E402
+from query_utils.title_lookup import candidates_from_index  # noqa: E402
 from web import create_app  # noqa: E402
 from web.auth import FAILURE_LIMIT, WAIT_SECONDS, Throttle  # noqa: E402
 from web.routes import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS  # noqa: E402
@@ -723,6 +726,134 @@ class FlaggingTest(WebCase):
     def test_flags_need_post(self):
         chat = self.saved_chat()
         self.assertEqual(self.client.get(f"/chats/{chat.id}/messages/2/flag").status_code, 405)
+
+
+class DishTypesTest(WebCase):
+    """A shown recipe's dish types, and changing them (1.3.3)."""
+
+    def setUp(self):
+        super().setUp()
+        self.index = os.path.join(self.root, "recipe_index.json")
+        self.edits = os.path.join(self.root, "dish_type_edits.json")
+        self.app.config.update(RECIPE_INDEX_PATH=self.index, DISH_EDITS_PATH=self.edits)
+        save_index([{"recipe_id": "r1", "book": "BraveTart", "title": "Hazelnut Thins", "ingredients": [],
+                     "optional": [], "dishes": ["cookie"]},
+                    {"recipe_id": "r2", "book": "BraveTart", "title": "Lemon <Bars>", "ingredients": [],
+                     "optional": [], "dishes": []}], self.index)
+        # The page reads the index as it is, so a change shows on the next page.
+        patcher = mock.patch("web.routes.load_candidates",
+                             side_effect=lambda: candidates_from_index(load_index(self.index)))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        repo = {"cookie": {"title_words": ["snickerdoodle"]}, "bar": {}, "chicken": {"implies": ["meat"]},
+                "meat": {}}
+        patcher = mock.patch.object(dish_labels, "load_universal",
+                                    side_effect=lambda name, default: {"types": repo}
+                                    if name == "dish_types.json" else default)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.sign_in()
+        self.dir = self.user_dir()
+
+    def recipe_chat(self, title="Hazelnut Thins", book="BraveTart"):
+        chat = self.saved_chat(reply=None)
+        chat.add_reply(f"{title}, from {book} (p.12): ...", "ask", layout={"blocks": [
+            {"kind": "title", "text": title, "source": f"{book}, p.12", "recipe": title, "book": book},
+            {"kind": "paragraph", "text": "Bake it.", "section": "steps"}]})
+        store.save(chat, self.dir)
+        return chat
+
+    def change(self, types=(), new="", confirm=False, title="Hazelnut Thins", book="BraveTart", shown=("cookie",),
+               client=None):
+        data = {"title": title, "book": book, "type": list(types), "shown": list(shown), "new": new}
+        if confirm:
+            data["confirm"] = "1"
+        return (client or self.client).post("/recipes/dish-types", data=data)
+
+    def saved(self):
+        return {e["title"]: e["dishes"] for e in load_index(self.index)}
+
+    def test_a_shown_recipe_lists_its_types(self):
+        page = self.page(f"/chats/{self.recipe_chat().id}")
+        self.assertRegex(page, r"Dish type: cookie\s*<span class=\"dish-change\">Change</span>")
+        self.assertIn('<input type="checkbox" name="type" value="cookie" checked>', page)
+        self.assertIn('<input type="hidden" name="title" value="Hazelnut Thins">', page)
+        self.assertIn('hx-post="/recipes/dish-types"', page)
+        self.assertRegex(page, r'<datalist id="dish-type-names">\s*<option value="bar"><option value="chicken">')
+
+    def test_no_types_says_none_and_the_title_is_escaped(self):
+        page = self.page(f"/chats/{self.recipe_chat('Lemon <Bars>').id}")
+        self.assertIn("Dish types: none", page)
+        self.assertIn('value="Lemon &lt;Bars&gt;"', page)
+        self.assertNotIn("<Bars>", page)
+
+    def test_no_line_for_an_old_reply_or_a_recipe_gone_from_the_index(self):
+        chat = self.saved_chat(reply=None)
+        chat.add_reply("Hazelnut Thins ...", "ask", layout={"blocks": [
+            {"kind": "title", "text": "Hazelnut Thins", "source": "BraveTart, p.12"}]})
+        store.save(chat, self.dir)
+        self.assertNotIn("dish-types", self.page(f"/chats/{chat.id}"))
+        self.assertNotIn('class="dish-types"', self.page(f"/chats/{self.recipe_chat('Pear Tart').id}"))
+
+    def test_config_can_set_the_paths(self):
+        app = create_app(self.chats, self.users, os.path.join(self.root, "secret.key"),
+                         config={"RECIPE_INDEX_PATH": "i.json", "SHOW_DISH_TYPES": False})
+        self.assertEqual((app.config["RECIPE_INDEX_PATH"], app.config["SHOW_DISH_TYPES"]), ("i.json", False))
+
+    def test_turned_off(self):
+        self.app.config["SHOW_DISH_TYPES"] = False
+        page = self.page(f"/chats/{self.recipe_chat().id}")
+        self.assertNotIn("dish-types", page)
+        self.assertNotIn("dish-type-names", page)
+
+    def test_untick_and_pick_another(self):
+        response = self.change(types=[], new="Bars")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Dish type: bar", response.get_data(as_text=True))
+        self.assertEqual(self.saved()["Hazelnut Thins"], ["bar"])
+        self.assertIn("Dish type: bar", self.page(f"/chats/{self.recipe_chat().id}"))
+
+    def test_implied_types_are_added(self):
+        self.change(types=["cookie", "chicken"])
+        self.assertEqual(self.saved()["Hazelnut Thins"], ["chicken", "cookie", "meat"])
+
+    def test_a_new_type_is_asked_about_first(self):
+        body = self.change(types=[], new="Pierogi").get_data(as_text=True)
+        self.assertIn("“pierogi” isn't a dish type yet.", body)
+        self.assertIn('name="confirm" value="1"', body)
+        self.assertIn('<input type="checkbox" name="type" value="cookie">', body)   # still unticked
+        self.assertIn("<details class=\"dish-edit\" open>", body)
+        self.assertEqual(self.saved()["Hazelnut Thins"], ["cookie"])                # nothing saved yet
+        body = self.change(types=["cookie"], new="Pierogi", confirm=True).get_data(as_text=True)
+        self.assertIn("Dish types: cookie, pierogi", body)
+        self.assertEqual(self.saved()["Hazelnut Thins"], ["cookie", "pierogi"])
+        self.assertIn('<option value="pierogi">', self.page(f"/chats/{self.recipe_chat().id}"))
+
+    def test_both_accounts_can_change_them(self):
+        accounts.set_password("her", PASSWORD, self.users)
+        other = self.app.test_client()
+        self.sign_in(other, "her")
+        self.assertEqual(self.change(types=["bar"], client=other).status_code, 200)
+        with open(self.edits, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["recipes"][0]["by"], "her")
+
+    def test_a_bad_name_says_why(self):
+        body = self.change(types=["cookie"], new="2 cookies!").get_data(as_text=True)
+        self.assertIn("A dish type is letters only", body)
+        self.assertEqual(self.saved()["Hazelnut Thins"], ["cookie"])
+
+    def test_refused(self):
+        for data, status in [({"types": ["not a type"]}, 400), ({"title": ""}, 400), ({"book": "x" * 301}, 400),
+                             ({"title": "Pear Tart"}, 404)]:
+            with self.subTest(data=data):
+                self.assertEqual(self.change(**data).status_code, status)
+        self.assertEqual(self.saved()["Hazelnut Thins"], ["cookie"])
+
+    def test_needs_a_sign_in(self):
+        self.client.post("/logout")
+        response = self.change(types=["bar"])
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.saved()["Hazelnut Thins"], ["cookie"])
 
 
 class HalfAndHalfTest(unittest.TestCase):

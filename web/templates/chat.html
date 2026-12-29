@@ -72,6 +72,12 @@
   <p>Not in the books anymore, they were re-ingested: {{ gone | join(", ") }}.</p>
   {% endif %}
 
+  {% if chat and config.SHOW_DISH_TYPES %}
+  {# The suggestions for every recipe's dish types box (_dish_types.html). #}
+  <datalist id="dish-type-names">
+    {% for name in all_dish_types() %}<option value="{{ name }}">{% endfor %}
+  </datalist>
+  {% endif %}
   <div id="messages">
     {% if chat %}
       {% for message in chat.messages %}

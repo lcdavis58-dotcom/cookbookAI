@@ -277,6 +277,12 @@ def load_candidates():
     return _cache["candidates"]
 
 
+def forget_candidates():
+    """Reload the index on the next load_candidates(), even if its file's
+    time hasn't moved on (two saves within the clock's resolution)."""
+    _cache["key"] = None
+
+
 def recipe_batches(candidate):
     """The batch sizes a recipe comes in (Half, Full, Mile-High), if any."""
     text = candidate_text(candidate)

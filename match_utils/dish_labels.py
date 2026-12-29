@@ -41,6 +41,9 @@ never fails because the model is down.
 Last, word_lists/universal/dish_label_overrides.json sets the types of
 recipes found wrong in real use (her flags): they replace whatever the
 model and the rules gave, and survive every relabel (load_overrides).
+Types changed on the website (match_utils/dish_edits.py, 1.3.3) do the
+same and win over that file; a type added there is known to the search
+(load_types) but never shown to the model.
 
 tools/diagnostics/dish_labels.py shows how well the labels came out.
 """
@@ -54,6 +57,7 @@ import re
 from common import models
 from common.config import CHAT_MODEL, DISH_LABELS_PATH, LABEL_MODEL
 from common.word_list_loader import load_universal
+from match_utils import dish_edits
 from query_utils.title_lookup import title_tokens, word_forms
 
 # Recipes per model call. Batches of 20 mixed recipes up (a cake labeled
@@ -89,12 +93,15 @@ Reply with a JSON object mapping each recipe's number to its list of
 types, e.g. {{"1": ["cookie"], "2": ["soup", "beans"]}}."""
 
 
-def load_types(path=None):
-    """{type: {"about", "title_words"}} from dish_types.json."""
+def load_types(path=None, site=True, edits_path=None):
+    """{type: {"about", "title_words"}} from dish_types.json, plus (site,
+    not with path) the types added on the website, each {"site": True}
+    (match_utils/dish_edits.py). The model is shown only dish_types.json's."""
     if path:
         with open(path, encoding="utf-8") as f:
             return json.load(f)["types"]
-    return load_universal("dish_types.json", {}).get("types", {})
+    types = load_universal("dish_types.json", {}).get("types", {})
+    return {**dish_edits.site_types(edits_path), **types} if site else types
 
 
 def _hash(value):
@@ -355,21 +362,24 @@ def label_model(log=print):
     return LABEL_MODEL
 
 
-def _override_key(title, book):
-    return (" ".join((title or "").lower().split()), book or "")
+_override_key = dish_edits.key
 
 
-def load_overrides(path=None):
+def load_overrides(path=None, site=True, edits_path=None):
     """{(title, book): [types]} from dish_label_overrides.json: recipes
     whose types were set by hand after a flag. Matched on the title,
     case and spacing aside, so two recipes of one title in one book get
-    the same types."""
+    the same types. With site (not with path), the website's changes
+    (match_utils/dish_edits.py) too, winning over the file's."""
     if path:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     else:
         data = load_universal("dish_label_overrides.json", {})
-    return {_override_key(r["title"], r["book"]): list(r["types"]) for r in data.get("recipes", [])}
+    out = {_override_key(r["title"], r["book"]): list(r["types"]) for r in data.get("recipes", [])}
+    if site and not path:
+        out.update(dish_edits.overrides(edits_path))
+    return out
 
 
 def override_for(entry, overrides):
@@ -380,13 +390,19 @@ def label_dishes(entries, path=DISH_LABELS_PATH, ask=ask_model, types=None, log=
                  overrides=None):
     """Sets entry["dishes"] on every entry: the model's types (kept or
     newly asked; the title's when it gave none) plus keywords and what
-    they imply, or the types in overrides (default: load_overrides())
-    for a recipe listed there. model defaults to label_model(). Returns {"asked",
+    they imply, or the types in overrides (default: load_overrides(),
+    read once the model is done, so a change made on the website while
+    it worked is kept) for a recipe listed there. types defaults to
+    dish_types.json's; the website's own types are only for the
+    overrides. model defaults to label_model(). Returns {"asked",
     "kept", "missing"}: how many recipes the model labeled now, how many
     kept their saved labels, and how many have none from the model (it
     was down)."""
-    types = load_types() if types is None else types
-    overrides = load_overrides() if overrides is None else overrides
+    if types is None:
+        types = load_types(site=False)
+        all_types = {**load_types(), **types}
+    else:
+        all_types = types
     if model is None:
         model = label_model(log) if ask is ask_model else LABEL_MODEL
     if ask is ask_model:
@@ -435,6 +451,7 @@ def label_dishes(entries, path=DISH_LABELS_PATH, ask=ask_model, types=None, log=
         if stats["asked"] // PROGRESS_EVERY > (stats["asked"] - len(batch)) // PROGRESS_EVERY:
             log(f"  {stats['asked']}/{len(todo)}")
 
+    overrides = load_overrides() if overrides is None else overrides
     for entry in entries:
         kept = saved.get(entry["recipe_id"]) or stale.get(entry["recipe_id"])
         if kept is None:
@@ -448,7 +465,7 @@ def label_dishes(entries, path=DISH_LABELS_PATH, ask=ask_model, types=None, log=
         entry["dishes"] = with_implied(keep_named(labels, entry, types), types)
         fixed = override_for(entry, overrides)
         if fixed is not None:
-            entry["dishes"] = with_implied(set(fixed), types)
+            entry["dishes"] = with_implied(set(fixed), all_types)
     return stats
 
 

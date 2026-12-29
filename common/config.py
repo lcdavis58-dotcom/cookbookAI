@@ -24,6 +24,11 @@ RECIPE_INDEX_PATH = os.path.join(DATA_DIR, "recipe_index.json")
 # The dish types the chat model gave each recipe (match_utils/
 # dish_labels.py), kept so a rebuild only asks about recipes that changed.
 DISH_LABELS_PATH = os.path.join(DATA_DIR, "dish_labels.json")
+# Dish types changed on the website (match_utils/dish_edits.py, 1.3.3),
+# kept outside app/ since the site's machine doesn't commit; they're
+# moved into the repository by tools/dish_edits.py. DISH_EDITS_PATH
+# overrides it.
+DISH_EDITS_PATH = os.environ.get("DISH_EDITS_PATH", os.path.join(DATA_DIR, "dish_type_edits.json"))
 # Saved PDF extractions (ingest_utils/extract.py). They quote the books,
 # so like chroma_db they live outside app/; EXTRACT_DIR overrides it.
 EXTRACT_DIR = os.environ.get("EXTRACT_DIR", os.path.join(DATA_DIR, "extracted"))

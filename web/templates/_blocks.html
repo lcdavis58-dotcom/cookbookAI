@@ -4,6 +4,12 @@
   {% if kind == "title" %}
   <h3 class="recipe-title">{{ block["text"] }}</h3>
   <p class="recipe-source">{{ block["source"] }}</p>
+  {% set dishes = recipe_dishes(block) %}
+  {% if dishes is not none %}
+  {% with recipe = block["recipe"], book = block["book"], ticked = dishes, ask_new = none, problem = none %}
+  {% include "_dish_types.html" %}
+  {% endwith %}
+  {% endif %}
   {% elif kind == "heading" %}
   <h4>{{ block["text"] }}</h4>
   {% elif kind == "yield" %}

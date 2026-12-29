@@ -11,6 +11,11 @@ Only the worker saves a chat while it's answering, so viewing never
 saves, and a new message, a rename or a delete is refused until the
 reply is done. Flagging a reply as wrong doesn't touch the chat's file
 (chat/flags.py keeps flags apart), so it works at any time.
+
+A shown recipe lists its dish types under its title, and either account
+can change them (1.3.3, match_utils/dish_edits.py). The types are looked
+up in the index each time the page is drawn, not kept in the chat, so a
+change shows everywhere that recipe is.
 """
 
 import os
@@ -21,13 +26,18 @@ from flask import (Blueprint, abort, current_app, make_response, redirect, rende
 from flask_login import current_user, login_required
 
 from chat import flags, store
-from chat.router import load_candidates
+from chat.router import forget_candidates, load_candidates
 from chat.state import ChatState, refresh
+from match_utils import dish_edits
+from match_utils.dish_labels import load_types
 
 # The shape of chat.state.new_id, e.g. 2026-11-06-1932-k4f2.
 CHAT_ID = r"\d{4}-\d{2}-\d{2}-\d{4}-[a-z0-9]{4}"
 MAX_MESSAGE_CHARS = 4000
 MAX_TITLE_CHARS = 100
+# A recipe's title or book sent back by the dish types form; the longest
+# titles in the books are well under this.
+MAX_RECIPE_CHARS = 300
 SLOW_AFTER_SECONDS = 30
 
 bp = Blueprint("chats", __name__)
@@ -42,7 +52,34 @@ def require_login():
 @bp.context_processor
 def limits():
     return {"max_message_chars": MAX_MESSAGE_CHARS, "max_title_chars": MAX_TITLE_CHARS,
-            "max_note_chars": flags.MAX_NOTE_CHARS}
+            "max_note_chars": flags.MAX_NOTE_CHARS, "max_type_chars": dish_edits.MAX_TYPE_CHARS}
+
+
+_dishes_by_recipe = {"candidates": None, "dishes": {}}
+
+
+def recipe_dishes(block):
+    """A title block's recipe's dish types, as the index has them now, or
+    None to show no line: they're turned off, the block is from before
+    1.3.3 (no "recipe" or "book"), or the recipe isn't in the index."""
+    if not current_app.config["SHOW_DISH_TYPES"] or not block.get("recipe") or not block.get("book"):
+        return None
+    candidates = load_candidates()
+    if _dishes_by_recipe["candidates"] is not candidates:
+        _dishes_by_recipe["dishes"] = {dish_edits.key(c.title, c.book): (c.payload or {}).get("dishes", [])
+                                       for c in candidates}
+        _dishes_by_recipe["candidates"] = candidates
+    return _dishes_by_recipe["dishes"].get(dish_edits.key(block["recipe"], block["book"]))
+
+
+@bp.context_processor
+def dish_type_helpers():
+    return {"recipe_dishes": recipe_dishes, "all_dish_types": all_dish_types}
+
+
+def all_dish_types():
+    """Every type's name, for the suggestions in the dish types box."""
+    return sorted(load_types(edits_path=current_app.config["DISH_EDITS_PATH"]))
 
 
 def chats_dir():
@@ -293,6 +330,52 @@ def unflag(chat_id, number):
     except flags.FlagError:
         abort(400)
     return flagged_message(chat, number)
+
+
+def dish_types_line(title, book, dishes, ticked=None, ask_new=None, problem=None):
+    return render_template("_dish_types.html", recipe=title, book=book, dishes=dishes,
+                           ticked=dishes if ticked is None else ticked, ask_new=ask_new, problem=problem)
+
+
+@bp.post("/recipes/dish-types")
+def dish_types():
+    """Save the types ticked in a recipe's dish types box, plus the one
+    typed into it, if any. A typed name that isn't a type yet is asked
+    about first ("Add it as a new dish type?"); the box's own suggestions
+    refuse nothing else. Returns the recipe's line, drawn again."""
+    title, book = request.form.get("title", ""), request.form.get("book", "")
+    if not title or not book or len(title) > MAX_RECIPE_CHARS or len(book) > MAX_RECIPE_CHARS:
+        abort(400)
+    edits_path = current_app.config["DISH_EDITS_PATH"]
+    types = load_types(edits_path=edits_path)
+    ticked = request.form.getlist("type")
+    if any(t not in types for t in ticked):
+        abort(400)
+    chosen = list(dict.fromkeys(ticked))
+    typed = request.form.get("new", "").strip()
+    current = request.form.getlist("shown")
+    if typed:
+        name = dish_edits.type_name(typed, types)
+        if name is None:
+            return dish_types_line(title, book, current, ticked, problem=(
+                f"A dish type is letters only, at most {dish_edits.MAX_TYPE_CHARS} of them."))
+        if name not in types and not request.form.get("confirm"):
+            return dish_types_line(title, book, current, ticked, ask_new=name)
+        if name not in chosen:
+            chosen.append(name)
+    if len(chosen) > dish_edits.MAX_TYPES:
+        return dish_types_line(title, book, current, ticked, problem=(
+            f"A recipe can have at most {dish_edits.MAX_TYPES} dish types."))
+    try:
+        dishes = dish_edits.set_types(title, book, chosen, current_user.name, edits_path,
+                                      current_app.config["RECIPE_INDEX_PATH"])
+    except dish_edits.NoRecipe:
+        abort(404)
+    except dish_edits.EditError:
+        return dish_types_line(title, book, current, ticked, problem=(
+            "That couldn't be saved: the saved dish type changes can't be read."))
+    forget_candidates()
+    return dish_types_line(title, book, dishes)
 
 
 @bp.get("/chats/<chat_id:chat_id>/status")
