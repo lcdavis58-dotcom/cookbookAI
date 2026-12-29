@@ -856,6 +856,109 @@ class DishTypesTest(WebCase):
         self.assertEqual(self.saved()["Hazelnut Thins"], ["cookie"])
 
 
+class PrintTest(WebCase):
+    """Printing a recipe reply, or saving it as a PDF (1.3.5, flag ys90v)."""
+
+    RECIPE = {"blocks": [
+        {"kind": "note", "text": "Brown Butter Cream Cheese Frosting is a variation of it."},
+        {"kind": "title", "text": "Lemon <Bars>", "source": "BraveTart, p.12", "recipe": "Lemon <Bars>",
+         "book": "BraveTart"},
+        {"kind": "yield", "text": "Makes 16", "section": "intro"},
+        {"kind": "ingredients", "items": [{"text": "1 cup sugar"}], "section": "ingredients"},
+        {"kind": "paragraph", "text": "Bake it.", "section": "steps"}]}
+    SCALED = {"blocks": [
+        {"kind": "title", "text": "Classic Whipped Cream", "source": "The Book On Pie, scaled",
+         "recipe": "Classic Whipped Cream", "book": "The Book On Pie"},
+        {"kind": "paragraph", "text": "Doubled."},
+        {"kind": "ingredients", "section": "ingredients",
+         "items": [{"text": "heavy cream", "original": "1 cup", "scaled": "2 cups", "notes": []}]}]}
+    BOOK_TEXT = [{"kind": "yield", "text": "Makes 2 cups", "section": "intro"},
+                 {"kind": "ingredients", "items": [{"text": "1 cup heavy cream"}], "section": "ingredients"},
+                 {"kind": "paragraph", "text": "Whip to soft peaks.", "section": "steps"},
+                 {"kind": "paragraph", "text": "Keeps a day.", "section": "notes"}]
+
+    def setUp(self):
+        super().setUp()
+        self.sign_in()
+
+    def chat_with(self, layout, action="ask"):
+        chat = self.saved_chat(reply=None)
+        chat.add_reply("the reply's text", action, layout=layout)
+        store.save(chat, self.user_dir())
+        return chat
+
+    def test_a_recipe_reply_has_a_print_link(self):
+        chat = self.chat_with(self.RECIPE)
+        page = self.page(f"/chats/{chat.id}")
+        self.assertIn(f'href="/chats/{chat.id}/messages/2/print"', page)
+        self.assertIn('target="_blank" rel="noopener"', page)
+
+    def test_a_list_or_plain_reply_has_none(self):
+        listing = self.chat_with({"blocks": [{"kind": "paragraph", "text": "Which one?"},
+                                             {"kind": "choices", "items": [{"number": 1, "text": "Pie"}]}]})
+        plain = self.saved_chat()
+        for chat in (listing, plain):
+            with self.subTest(chat.id):
+                self.assertNotIn("print-link", self.page(f"/chats/{chat.id}"))
+                self.assertEqual(self.client.get(f"/chats/{chat.id}/messages/2/print").status_code, 404)
+
+    def test_the_print_page(self):
+        chat = self.chat_with(self.RECIPE)
+        page = self.page(f"/chats/{chat.id}/messages/2/print")
+        # Its title is the PDF's name; the title is escaped everywhere.
+        self.assertIn("<title>Lemon &lt;Bars&gt;</title>", page)
+        self.assertNotIn("<Bars>", page)
+        self.assertIn('data-print="auto"', page)
+        self.assertIn(f'href="/chats/{chat.id}#m2"', page)
+        for section in ("Intro", "Ingredients", "Steps"):
+            self.assertIn(f'<h2 class="section-name">{section}</h2>', page)
+        self.assertIn("<li>1 cup sugar</li>", page)
+        self.assertIn("Bake it.", page)
+        self.assertIn("is a variation of it.", page)
+        # Nothing to tap on paper: no boxes to open, no dish types to change.
+        self.assertNotIn("<details", page)
+        self.assertNotIn("dish-types", page)
+        self.assertNotIn('id="message"', page)
+
+    def test_a_scaled_reply_gets_the_recipes_steps(self):
+        chat = self.chat_with(self.SCALED, "scale")
+        with mock.patch("web.routes.candidate_text", return_value="the book's text") as text, \
+                mock.patch("chat.layout.recipe", return_value=self.BOOK_TEXT) as laid_out:
+            page = self.page(f"/chats/{chat.id}/messages/2/print")
+        self.assertEqual(text.call_args.args[0].title, "Classic Whipped Cream")
+        laid_out.assert_called_once_with("the book's text", "The Book On Pie")
+        self.assertIn("<title>Classic Whipped Cream (scaled)</title>", page)
+        self.assertRegex(page, r'<span class="amount">2 cups</span> heavy cream\s*<span class="was">\(was 1 cup\)')
+        self.assertIn("Doubled.", page)
+        self.assertIn("The steps are the book&#39;s, not scaled", page)
+        self.assertIn("Whip to soft peaks.", page)
+        self.assertIn("Keeps a day.", page)
+        # The book's own yield and unscaled ingredients aren't printed.
+        self.assertNotIn("Makes 2 cups", page)
+        self.assertNotIn("1 cup heavy cream", page)
+
+    def test_a_scaled_reply_whose_recipe_cant_be_found(self):
+        scaled = json.loads(json.dumps(self.SCALED))
+        scaled["blocks"][0]["recipe"] = "Gone Cream"
+        chat = self.chat_with(scaled, "scale")
+        page = self.page(f"/chats/{chat.id}/messages/2/print")
+        self.assertIn("The recipe&#39;s steps couldn&#39;t be added", page)
+        self.assertIn("2 cups", page)
+
+    def test_refused(self):
+        chat = self.chat_with(self.RECIPE)
+        self.assertEqual(self.client.get(f"/chats/{chat.id}/messages/1/print").status_code, 404)  # hers
+        self.assertEqual(self.client.get(f"/chats/{chat.id}/messages/9/print").status_code, 404)
+        self.assertEqual(self.client.get("/chats/2026-01-01-0000-zzzz/messages/2/print").status_code, 404)
+        # Another account's chat isn't there for this one.
+        accounts.set_password("her", PASSWORD, self.users)
+        other = self.app.test_client()
+        self.sign_in(other, "her")
+        self.assertEqual(other.get(f"/chats/{chat.id}/messages/2/print").status_code, 404)
+        self.client.post("/logout")
+        self.assertEqual(self.client.get(f"/chats/{chat.id}/messages/2/print").status_code, 302)
+
+
 class HalfAndHalfTest(unittest.TestCase):
     def test_it_is_one_ingredient(self):
         for text in ("half and half", "Half And Half", "half-and-half"):
