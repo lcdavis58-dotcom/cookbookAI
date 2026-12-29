@@ -493,6 +493,77 @@ button.flag.flagged:hover {
   overflow-wrap: anywhere;
 }
 
+/* A shown recipe's dish types (_dish_types.html, 1.3.3): one quiet
+   line under the source, opening into a box for changing them. */
+.dish-types {
+  margin: 0.125rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.dish-edit summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.dish-edit summary::-webkit-details-marker {
+  display: none;
+}
+
+.dish-change {
+  margin-left: 0.25rem;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.dish-edit[open] .dish-change {
+  display: none;
+}
+
+.dish-panel {
+  max-width: 32rem;
+  margin-top: 0.375rem;
+  padding: 0.5rem 0.75rem;
+  color: var(--text);
+  background: var(--panel);
+  border-radius: 0.5rem;
+}
+
+.dish-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  border: 0;
+}
+
+.dish-ticks legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  color: var(--muted);
+}
+
+.dish-panel .quick-row {
+  margin-bottom: 0;
+}
+
+.dish-panel input[name="new"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 18rem;
+}
+
+.dish-ask,
+.dish-problem {
+  margin: 0.5rem 0 0;
+}
+
+.dish-problem {
+  color: var(--alert);
+}
+
 #status {
   margin-bottom: 1rem;
   color: var(--muted);

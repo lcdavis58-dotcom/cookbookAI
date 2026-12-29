@@ -253,7 +253,8 @@ class ReplyLayoutTest(unittest.TestCase):
         result = AskResult("recipe", "hazelnut thins", recipe=candidate(), text=BRAVETART, note="The closest I found.")
         blocks = layout.of("ask", result)["blocks"]
         self.assertEqual(blocks[:2], [{"kind": "note", "text": "The closest I found."},
-                                      {"kind": "title", "text": "Hazelnut Thins", "source": "BraveTart, p.12"}])
+                                      {"kind": "title", "text": "Hazelnut Thins", "source": "BraveTart, p.12",
+                                       "recipe": "Hazelnut Thins", "book": "BraveTart"}])
 
     def test_a_recipe_it_cannot_lay_out_has_none(self):
         result = AskResult("recipe", "x", recipe=candidate(), text="HAZELNUT THINS\nNo list here.\n")
@@ -279,7 +280,8 @@ class ReplyLayoutTest(unittest.TestCase):
         result = ScaleResult("scaled", title="Hazelnut Thins", book="The Book On Pie", batch="", factor=2,
                              explanation="Doubled.", sections=[Section("Filling", False, ingredients)])
         blocks = layout.of("scale", result)["blocks"]
-        self.assertEqual(blocks[0], {"kind": "title", "text": "Hazelnut Thins", "source": "The Book On Pie, scaled"})
+        self.assertEqual(blocks[0], {"kind": "title", "text": "Hazelnut Thins", "source": "The Book On Pie, scaled",
+                                     "recipe": "Hazelnut Thins", "book": "The Book On Pie"})
         self.assertEqual(blocks[2], {"kind": "heading", "text": "Filling", "section": "ingredients"})
         self.assertEqual(blocks[3]["section"], "ingredients")
         self.assertNotIn("section", blocks[0])
@@ -287,6 +289,17 @@ class ReplyLayoutTest(unittest.TestCase):
         self.assertEqual(item["text"], "granulated sugar")
         self.assertIn("400 g", item["scaled"])
         self.assertIn("200 g", item["original"])
+
+    def test_a_scaled_recipe_names_the_index_title_for_its_dish_types(self):
+        """The scaled title is read from the recipe's text and can differ
+        from the index's; the dish types are looked up by the index's."""
+        profile = profile_for("book_on_pie")
+        ingredients = scale_ingredients([profile.parse_ingredient_line("200 g / 1 cup granulated sugar")], 2)
+        result = ScaleResult("scaled", recipe=candidate("Hazelnut Thins (Gluten-Free)", "The Book On Pie"),
+                             title="HAZELNUT THINS", book="The Book On Pie", batch="Full Batch", factor=2,
+                             explanation="Doubled.", sections=[Section(None, False, ingredients)])
+        title = layout.of("scale", result)["blocks"][0]
+        self.assertEqual((title["text"], title["recipe"]), ("HAZELNUT THINS (Full Batch)", "Hazelnut Thins (Gluten-Free)"))
 
 
 class SavedLayoutTest(unittest.TestCase):

@@ -1,0 +1,41 @@
+{#- A shown recipe's dish types (1.3.3), under its title, and the box for
+   changing them (routes.dish_types, match_utils/dish_edits.py):
+     recipe, book   the index's title and book, sent back with the change
+     dishes         the types it has now
+     ticked         which of them are ticked (all, unless the box is being
+                    shown again after asking about a new type)
+     ask_new        a typed name that isn't a type yet: asks to add it
+     problem        why the change wasn't saved
+   Saving draws this whole line again. -#}
+<div class="dish-types">
+  <details class="dish-edit"{% if ask_new or problem %} open{% endif %}>
+    <summary title="Change this recipe's dish types">
+      Dish type{{ "s" if dishes | length != 1 }}: {{ dishes | join(", ") if dishes else "none" }}
+      <span class="dish-change">Change</span>
+    </summary>
+    <form class="dish-panel" hx-post="{{ url_for('chats.dish_types') }}"
+          hx-target="closest .dish-types" hx-swap="outerHTML">
+      <input type="hidden" name="title" value="{{ recipe }}">
+      <input type="hidden" name="book" value="{{ book }}">
+      {% if dishes %}
+      <fieldset class="dish-ticks">
+        <legend>Untick any that are wrong</legend>
+        {% for name in dishes %}
+        <input type="hidden" name="shown" value="{{ name }}">
+        <label><input type="checkbox" name="type" value="{{ name }}"{% if name in ticked %} checked{% endif %}> {{ name }}</label>
+        {% endfor %}
+      </fieldset>
+      {% endif %}
+      <div class="quick-row">
+        <input name="new" value="{{ ask_new or '' }}" list="dish-type-names" maxlength="{{ max_type_chars }}"
+               autocomplete="off" placeholder="Add a type" aria-label="Add a dish type">
+        <button type="submit" class="tap">Save</button>
+      </div>
+      {% if ask_new %}
+      <p class="dish-ask">“{{ ask_new }}” isn't a dish type yet.
+        <button type="submit" class="tap" name="confirm" value="1">Add it as a new type</button></p>
+      {% endif %}
+      {% if problem %}<p class="dish-problem">{{ problem }}</p>{% endif %}
+    </form>
+  </details>
+</div>

@@ -165,13 +165,27 @@ def save_index(entries, path=RECIPE_INDEX_PATH):
     """Saves the entries, plus how often each word appears in their
     ingredient names (match_utils/typos.py corrects misspelled
     ingredients against it)."""
+    _write({"recipes": entries, "ingredient_words": ingredient_words(entries)}, path)
+
+
+def _write(data, path):
     # Written to a temporary file first, so a crash mid-write never
     # leaves a half-written index behind.
     tmp = f"{path}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"recipes": entries, "ingredient_words": ingredient_words(entries)},
-                  f, ensure_ascii=False, indent=1)
+        json.dump(data, f, ensure_ascii=False, indent=1)
     os.replace(tmp, path)
+
+
+def update_index(change, path=RECIPE_INDEX_PATH):
+    """Calls change(entries) on the saved index's entries, then saves it,
+    the rest of the file as it was: the website's dish type changes
+    (match_utils/dish_edits.py) are written this way, with no rebuild."""
+    data = _load(path)
+    if data is None:
+        raise FileNotFoundError(path)
+    change(data["recipes"])
+    _write(data, path)
 
 
 def _load(path):

@@ -3,7 +3,9 @@ How the website lays a reply out (1.3.0), beside the plain text every
 reply already has. A layout is a list of blocks, plain dicts so they
 save in the chat file as they are:
 
-    {"kind": "title", "text", "source"}     a recipe's name, and its book and page
+    {"kind": "title", "text", "source"}     a recipe's name, and its book and page,
+                                            plus "recipe" and "book" (1.3.3): the
+                                            index's title and book, for its dish types
     {"kind": "heading", "text"}             a group of ingredients, "Make the dough:"
     {"kind": "paragraph", "text"}
     {"kind": "note", "text"}                something said about the reply, in small type
@@ -83,7 +85,8 @@ def _ask(result):
         if body is None:
             return None
         notes += [{"kind": "note", "text": line} for line in (result.note, ask.variation_note(result)) if line]
-        return [*notes, {"kind": "title", "text": c.title, "source": f"{c.book}, {ask.page_note(c)}"}, *body]
+        return [*notes, {"kind": "title", "text": c.title, "source": f"{c.book}, {ask.page_note(c)}",
+                          "recipe": c.title, "book": c.book}, *body]
     if result.kind == "choices":
         total = len(result.choices) + result.more
         heading = result.heading or f"I found {total} recipes for that. Which one?"
@@ -117,7 +120,8 @@ def _scale(result):
     if result.kind != "scaled":
         return None
     batch = f" ({result.batch})" if result.batch else ""
-    blocks = [{"kind": "title", "text": f"{result.title}{batch}", "source": f"{result.book}, scaled"},
+    blocks = [{"kind": "title", "text": f"{result.title}{batch}", "source": f"{result.book}, scaled",
+               "recipe": result.recipe.title if result.recipe else result.title, "book": result.book},
               {"kind": "paragraph", "text": result.explanation}]
     for section in result.sections:
         if section.heading is not None:
