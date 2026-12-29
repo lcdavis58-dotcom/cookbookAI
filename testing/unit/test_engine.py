@@ -64,6 +64,29 @@ class RecipeStartsTest(unittest.TestCase):
         self.assertEqual(starts(layout), ["Caesar Salad"])
         self.assertEqual(starts(layout, COMPONENT_TITLE_MIN_SIZE=11.3), ["Caesar Salad", "Caesar Salad Dressing"])
 
+    def test_a_labeled_box_is_a_variation_of_the_recipe_above(self):
+        # Savory Baking's "SWEET-TOOTH BREAK" boxes (made-up text): one
+        # with its amounts in the method stays in the recipe, even with a
+        # yield line; one with its own list is a recipe; one that names
+        # no dish ("Add a Glaze") is a section.
+        layout = [line("Monkey Bread", 30), line("Makes one Bundt"), line("450 g / 3¾ cups bread flour", 11.2),
+                  line("1. Mix the dough."),
+                  line("SWEET-TOOTH BREAK", 11.2, bold=True), line("Iced Cream Buns", 30), line("Makes 10 buns"),
+                  line("Shape the dough into buns and bake. Whip 315 g / 1⅓ cups heavy cream"),
+                  line("SWEET-TOOTH BREAK", 11.2, bold=True), line("Fruit Dumplings", 30), line("Makes 5 servings"),
+                  line("226 g / 8 ounces plums", 11.2),
+                  line("SWEET-TOOTH BREAK", 11.2, bold=True), line("Add a Glaze", 30),
+                  line("A glaze sweetens a pastry.")]
+        lines = [r["text"] for r in layout]
+        label = re.compile(r"^SWEET-TOOTH BREAK$")
+        found, consumed, headings = find_recipe_starts_by_size(lines, layout, settings(VARIATION_LABEL_RE=label))
+        self.assertEqual([lines[i] for i in found], ["Monkey Bread", "Fruit Dumplings"])
+        # Consumed, so it isn't a section either; "Add a Glaze" is one.
+        self.assertIn(lines.index("Iced Cream Buns"), consumed)
+        self.assertNotIn(lines.index("Add a Glaze"), consumed)
+        # Without the setting, a box with a yield line is a recipe.
+        self.assertEqual(starts(layout), ["Monkey Bread", "Iced Cream Buns", "Fruit Dumplings"])
+
 
 class TitleAliasesTest(unittest.TestCase):
     def profile(self, aliases=None):
@@ -126,6 +149,39 @@ class VariationNamesTest(unittest.TestCase):
                                     VARIATION_NAME_RE=savory_baking.VARIATION_NAME_RE), ["HONEY CORN MUFFINS"])
         self.assertEqual(self.names("Herb Salsa\nVariations\n• To make Mint Salsa , use mint.\n",
                                     VARIATION_NAME_RE=salt_fat_acid_heat.VARIATION_NAME_RE), ["Mint Salsa"])
+
+    def test_bravetart_mix_it_up(self):
+        # Flag 01ttq: Homemade Cinnamon Rolls' variations weren't found.
+        # "BANANA" alone is only a change.
+        from books import bravetart
+        text = ("HOMEMADE CINNAMON ROLLS\nYIELD: twelve rolls\nServe immediately.\nMix it up!\n"
+                "BANANA: Replace the Greek yogurt with bananas.\n"
+                "HONEY BUNS: Convenience stores sell these sticky snacks with and\n"
+                "without frosting. Otherwise, prepare as directed.\n"
+                "STICKY BUNS: During the first rise, put brown sugar into the pan.\n")
+        self.assertEqual(self.names(text, VARIATIONS_HEADING_RE=bravetart.VARIATIONS_HEADING_RE),
+                         ["HONEY BUNS", "STICKY BUNS"])
+        self.assertEqual(self.names("X\nLet’s get crazy!\nMALTED MILK: Add malt.\n",
+                                    VARIATIONS_HEADING_RE=bravetart.VARIATIONS_HEADING_RE), ["MALTED MILK"])
+
+    def test_a_labeled_box_names_a_variation(self):
+        # Savory Baking's "SWEET-TOOTH BREAK" boxes, kept in the recipe
+        # above at ingest (flag 01ttq: "Overnight Cinnamon Buns" couldn't
+        # be found). "Add a Glaze" names no dish.
+        from books import savory_baking
+        text = ("Smoked Salmon Breakfast Buns\nMakes 12 buns\n1. Bake them.\n"
+                "Variations\nROAST BEEF AND CHEESE BUNS Use roast beef.\n"
+                "SWEET-TOOTH BREAK\nOvernight Cinnamon Buns\nReplace the filling with sugar.\n"
+                "SWEET-TOOTH BREAK\nAdd a Glaze\nA glaze sweetens it.\n")
+        self.assertEqual(self.names(text, VARIATION_NAME_RE=savory_baking.VARIATION_NAME_RE,
+                                    VARIATION_LABEL_RE=savory_baking.VARIATION_LABEL_RE),
+                         ["Overnight Cinnamon Buns", "ROAST BEEF AND CHEESE BUNS"])
+        # With no VARIATIONS heading, or no heading setting, still found.
+        self.assertEqual(self.names("Buns\nSWEET-TOOTH BREAK\nOvernight Cinnamon Buns\nDo it.\n",
+                                    VARIATIONS_HEADING_RE=None, VARIATION_LABEL_RE=savory_baking.VARIATION_LABEL_RE),
+                         ["Overnight Cinnamon Buns"])
+        self.assertEqual(self.names(text, VARIATION_NAME_RE=savory_baking.VARIATION_NAME_RE),
+                         ["ROAST BEEF AND CHEESE BUNS"])
 
 
 if __name__ == "__main__":

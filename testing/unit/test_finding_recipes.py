@@ -270,6 +270,41 @@ class ListingTest(unittest.TestCase):
     def test_a_kind_is_included(self):
         self.assertEqual(len(list_titles("pie crust", "pie crust", CANDIDATES)), 4)
 
+    def test_rolls_and_buns_and_variations(self):
+        # Flag 01ttq: "show me cinnamon roll recipes" found 1 of them. A
+        # bun is a roll, and a recipe with a variation named so is listed,
+        # saying which variation.
+        golden = dict(entry("Rich Golden Bread, 6 Ways", book="Book V"), variations=["Cinnamon Buns", "Rich Golden Rolls"])
+        smoked = dict(entry("Smoked Salmon Breakfast Buns", book="Book S"), variations=["Overnight Cinnamon Buns"])
+        shelf = candidates_from_index([entry("Homemade Cinnamon Rolls"), entry("Cinnamon Bun Pie", book="Book M"),
+                                       entry("Cinnamon Toast"), golden, smoked])
+        via = {}
+        found = list_titles("cinnamon roll", "show me cinnamon roll recipes", shelf, via)
+        self.assertEqual([c.title for c in found], ["Homemade Cinnamon Rolls", "Cinnamon Bun Pie",
+                                                    "Smoked Salmon Breakfast Buns", "Rich Golden Bread, 6 Ways"])
+        self.assertEqual(via, {"Book S-Smoked Salmon Breakfast Buns": "Overnight Cinnamon Buns",
+                               "Book V-Rich Golden Bread, 6 Ways": "Cinnamon Buns"})
+        with mock.patch("actions.ask.load_candidates", return_value=(shelf, "index")):
+            result = ask.list_recipes("cinnamon roll", "show me cinnamon roll recipes")
+        self.assertEqual(ask.choice_label(result, found[3]), "Rich Golden Bread, 6 Ways (its Cinnamon Buns variation)")
+        # Not for a dish type alone: "bread" isn't Rich Golden Bread's
+        # variations' word, nor "... Bread Salad" in a cabbage recipe.
+        cabbage = dict(entry("Stuffed Cabbage", book="Book C"), variations=["Cabbage with Bread Salad"])
+        shelf2 = candidates_from_index([cabbage, entry("Pita Bread")])
+        self.assertEqual([c.title for c in list_titles("bread", "bread recipes", shelf2)], ["Pita Bread"])
+        self.assertEqual([c.title for c in list_titles("bread salad", "bread salad recipes", shelf2)],
+                         ["Stuffed Cabbage"])
+        # A type alone is met by a variation named as one (the type's
+        # two-word title words: "cinnamon bun").
+        sticky = dict(entry("The Most Awesome Sticky Buns", book="Book F"), dishes=["sweet roll", "bread"])
+        found = list_titles("sweet roll", "sweet roll recipes", [*shelf, *candidates_from_index([sticky])], via := {})
+        self.assertEqual([c.title for c in found], ["The Most Awesome Sticky Buns", "Smoked Salmon Breakfast Buns",
+                                                    "Rich Golden Bread, 6 Ways"])
+        self.assertEqual(sorted(via.values()), ["Cinnamon Buns", "Overnight Cinnamon Buns"])
+        # A title match isn't also put down to a variation.
+        self.assertEqual(list_titles("rich golden", "rich golden", shelf, via := {}), [shelf[3]])
+        self.assertEqual(via, {})
+
     def test_nothing_found(self):
         with mock.patch("actions.ask.load_candidates", return_value=(CANDIDATES, "index")):
             result = ask.list_recipes("lasagna", "lasagna")
@@ -320,6 +355,35 @@ class ListingTest(unittest.TestCase):
                 self.assertEqual(route.narrowing, "recipes from Momofuku Milk Bar")
         # A dish from a book is still a dish.
         route = Router(fresh(), shelf).route("show me the pie recipes from the book on pie")
+        self.assertEqual((route.mode, route.find_text), ("list", "pie"))
+
+    def test_a_new_list_isnt_a_pick(self):
+        # Flag 01ttq: "show me sweet roll recipes" on the cinnamon roll
+        # list opened Homemade Cinnamon Rolls, the one title with "roll".
+        from chat.state import Numbered, Pending, RecipeRef
+        shelf = candidates_from_index([entry("Homemade Cinnamon Rolls"), entry("Sweet Rolls", book="Book B")])
+        state = fresh()
+        state.focus.numbered = Numbered("ask", [RecipeRef.from_candidate(shelf[0])])
+        state.focus.pending = Pending("pick_recipe", "ask", "show me cinnamon roll recipes")
+        route = Router(state, shelf).route("show me sweet roll recipes")
+        self.assertEqual((route.mode, route.find_text), ("list", "sweet roll"))
+        # Naming it is still a pick.
+        self.assertEqual(Router(state, shelf).route("the homemade cinnamon rolls").detail, "by name")
+
+    def test_what_recipes_are_in_a_book(self):
+        # Flag y8g6m: with a recipe shown, this went to the model, which
+        # answered about that recipe.
+        from chat.state import RecipeRef
+        shelf = candidates_from_index([entry("Cereal Milk", book="Momofuku Milk Bar"),
+                                       entry("Crack Pie", book="Momofuku Milk Bar")] + INDEX)
+        state = fresh()
+        state.focus.recipe = RecipeRef.from_candidate(shelf[2])
+        for message in ("what recipes are in milk bar", "which recipes are in momofuku milk bar?",
+                        "what recipes are there in milk bar", "what recipes do i have from milk bar"):
+            with self.subTest(message):
+                route = Router(state, shelf).route(message)
+                self.assertEqual((route.mode, route.narrowing), ("book", "recipes from Momofuku Milk Bar"))
+        route = Router(state, shelf).route("what pie recipes are in the book on pie")
         self.assertEqual((route.mode, route.find_text), ("list", "pie"))
 
     def test_a_part_name_with_titles_elsewhere_is_a_title_list(self):

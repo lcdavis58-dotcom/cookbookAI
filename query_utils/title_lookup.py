@@ -89,8 +89,9 @@ ASKING_WORDS = REQUEST_WORDS | {"me", "some", "any", "all", "every", "give", "li
                                 "see", "pull", "up", "open", "look", "is", "there", "do", "have", "got"}
 
 # Words a person uses interchangeably in a recipe's name: "all butter
-# pie crust" is what The Book On Pie calls "All-Buttah Pie Dough".
-SAME_WORDS = ({"crust", "dough", "pastry"}, {"butter", "buttah"})
+# pie crust" is what The Book On Pie calls "All-Buttah Pie Dough", and
+# "cinnamon rolls" are what HTCEV calls "Cinnamon Buns" (flag 01ttq).
+SAME_WORDS = ({"crust", "dough", "pastry"}, {"butter", "buttah"}, {"roll", "bun"})
 
 # A shortened or misspelled book name only counts right after one of
 # these ("lemon curd from dessert persn"); see find_books.
@@ -519,13 +520,17 @@ def _dish_type_spans(words):
     return spans
 
 
-def list_titles(what, question, candidates):
+def list_titles(what, question, candidates, via=None):
     """Every recipe whose title has all the words of what ("pumpkin pie"),
     or that's of the kind what names, by book. A word naming a dish type
     is also met by the recipe's dish labels (index "dishes"), so "cookies"
     lists "Brown Butter Snickerdoodles" and "chocolate chip cookies" the
     cookies with "chocolate chip" in their titles. A book named anywhere
-    in the question limits it to that book."""
+    in the question limits it to that book.
+
+    A recipe with a variation named so ("cinnamon rolls": HTCEV's Rich
+    Golden Bread has "Cinnamon Buns") is listed too, and via, a dict if
+    given, gets its key -> that variation's name (flag 01ttq)."""
     title_words = {form for c in candidates for core, extra in c.variants
                    for w in core + extra for form in word_forms(w)}
     named_books, _ = find_books(question, {c.book for c in candidates}, title_words)
@@ -552,10 +557,47 @@ def list_titles(what, question, candidates):
         return any(dish in dishes and has_all(candidate, words[:start] + words[end:])
                    for dish, start, end in spans)
 
+    def variation_named(candidate):
+        for name_words, name in candidate.variations:
+            name_forms = {f for t in name_words for f in word_forms(t)}
+            if any(all(_with_same_words(word_forms(w)) & name_forms for w in reading) for reading in readings):
+                return name
+        return None
+
+    def variation_of_type(candidate):
+        """For a dish type alone: a variation whose name ends in one of
+        the type's two-word title words ("Overnight Cinnamon Buns" for
+        "sweet roll"); not one that only uses it ("Cabbage with Bread
+        Salad" isn't bread)."""
+        for name_words, name in candidate.variations:
+            if any(len(tw) <= len(name_words)
+                   and all(word_forms(a) & word_forms(b) for a, b in zip(name_words[-len(tw):], tw))
+                   for tw in type_words):
+                return name
+        return None
+
     spans = _dish_type_spans(words)
     found = {c.key: c for c in _kind_recipes(words, in_books)}
     found.update((c.key, c) for c in in_books if has_all(c) or (spans and labeled(c)))
-    return sorted(found.values(), key=lambda c: (c.book, c.title))
+    # A dish type alone ("sweet roll") is met by a variation named as one,
+    # not by one that only has the word ("... Bread Salad" for "bread").
+    whole_type = next((name for name, start, end in spans if start == 0 and end == len(words)), None)
+    if whole_type:
+        from match_utils.dish_labels import load_types  # imported late: it imports this module
+        info = load_types().get(whole_type) or {}
+        # Two words or more: "sticky bun" names the dish; one word alone
+        # ends too many other names ("Egg Rolls" for bread, "Rice Cake").
+        type_words = [t for t in (title_tokens(w) for w in [whole_type, *info.get("title_words", [])]) if len(t) > 1]
+    by_variation = {}
+    for c in in_books:
+        if c.key not in found and (name := (variation_of_type(c) if whole_type else variation_named(c))):
+            by_variation[c.key] = c
+            if via is not None:
+                via[c.key] = name
+    # Those found by a variation after the titles, so a list's numbers
+    # stay what they were before variations were looked at.
+    return [*sorted(found.values(), key=lambda c: (c.book, c.title)),
+            *sorted(by_variation.values(), key=lambda c: (c.book, c.title))]
 
 
 def book_by_part_name(what, books):

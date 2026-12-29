@@ -35,7 +35,10 @@ class IndexTest(unittest.TestCase):
         self.assertEqual(dict(counts), {book: n for book, (n, _) in RECIPES.items()})
 
     def test_listing(self):
-        for what, expected in (("pumpkin pie", 7), ("chocolate chip cookie", 18), ("whipped cream", 11)):
+        # 1.3.4: plus recipes with a variation of that name (The Book On
+        # Pie's Pumpkin Sugar Pie and Pumpkin Cheesecake Pie, Chocolate Chip
+        # Press-In Cookie Crust; BraveTart's Caramel Whipped Cream).
+        for what, expected in (("pumpkin pie", 9), ("chocolate chip cookie", 19), ("whipped cream", 12)):
             with self.subTest(what=what):
                 self.assertEqual(len(ask.list_recipes(what, f"show me my {what} recipes").choices), expected)
 
@@ -62,7 +65,7 @@ class ScaleRealRecipeTest(unittest.TestCase):
         # Chat 2026-11-12-2136-xwhp, which needs no model.
         state = ChatState.new()
         listing = turn.respond(state, "show me my chocolate chip cookie recipes")
-        self.assertEqual(len(listing.result.choices), 18)
+        self.assertEqual(len(listing.result.choices), 19)  # 18 before 1.3.4's variations
         shown = turn.respond(state, "12")
         self.assertEqual(shown.result.recipe.title, "Favorite Thin and Crispy")
         self.assertEqual(turn.respond(state, "triple it").result.factor, 3.0)
@@ -268,7 +271,9 @@ class DishAndFilterTest(unittest.TestCase):
         uses = turn.respond(state, "do any of these use half and half")
         self.assertEqual(len(uses.result.choices), 2)
         without = turn.respond(ChatState.new(), "a pumpkin pie without half and half")
-        self.assertEqual(len(without.result.choices), 5)
+        # 7 since 1.3.4: two pies found by a pumpkin variation, filtered by
+        # their own recipe's ingredients (BOOK_FORMATS.md Follow-ups).
+        self.assertEqual(len(without.result.choices), 7)
 
     def test_a_dish_type_finds_untitled_recipes(self):
         found = {c.title for c in ask.list_recipes("cookie", "what cookie recipes do i have").choices}

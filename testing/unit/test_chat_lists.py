@@ -171,6 +171,27 @@ class CutTest(unittest.TestCase):
         self.assertEqual(result.text, "Cake Book has none of these cookie recipes.")
         self.assertEqual(state.focus.pending.kind, "narrow")
 
+    def test_a_word_from_the_menu_before(self):
+        # Flag igfni: "bread" off Dessert Person's menu, then "Dough",
+        # also on that menu, opened "Brioche Dough" from the bread list.
+        shelf = candidates_from_index(ENTRIES + [entry("cco", "Chewy Chocolate Chip Oatmeal Cookies")])
+        state = ChatState.new()
+        with mock.patch.object(turn.Router, "__init__", wraps_router(shelf)), \
+                mock.patch("actions.ask.load_candidates", return_value=(shelf, "index")), \
+                mock.patch("actions.ask.candidate_text", side_effect=lambda c: f"{c.title}\ntext"), \
+                mock.patch("common.models.chat", return_value=({"message": {}}, 0.1)):
+            turn.respond(state, "what cookie recipes do i have", shelf)
+            self.assertIn("oatmeal", state.focus.pending.options)
+            turn.respond(state, "chocolate chip", shelf)
+            result = turn.respond(state, "Oatmeal", shelf)
+            self.assertIn("9 oatmeal cookie recipes. Which one?", result.text)
+            # More than the menu's word picks from the list on screen.
+            state = ChatState.new()
+            turn.respond(state, "what cookie recipes do i have", shelf)
+            turn.respond(state, "chocolate chip", shelf)
+            result = turn.respond(state, "chocolate chip oatmeal", shelf)
+        self.assertEqual(result.route.detail, "by name")
+
 
 def wraps_router(candidates):
     """Router.__init__ given these candidates whatever it's passed."""
