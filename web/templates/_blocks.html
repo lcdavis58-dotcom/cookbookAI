@@ -1,10 +1,11 @@
-{#- Some of a laid-out reply's blocks (chat/layout.py), for _layout.html. -#}
+{#- Some of a laid-out reply's blocks (chat/layout.py), for _layout.html
+   and print.html (printing: no dish types line to change). -#}
 {% for block in blocks %}
   {% set kind = block["kind"] %}
   {% if kind == "title" %}
   <h3 class="recipe-title">{{ block["text"] }}</h3>
   <p class="recipe-source">{{ block["source"] }}</p>
-  {% set dishes = recipe_dishes(block) %}
+  {% set dishes = none if printing else recipe_dishes(block) %}
   {% if dishes is not none %}
   {% with recipe = block["recipe"], book = block["book"], ticked = dishes, ask_new = none, problem = none %}
   {% include "_dish_types.html" %}

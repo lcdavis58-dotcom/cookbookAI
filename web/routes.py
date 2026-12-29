@@ -16,6 +16,9 @@ A shown recipe lists its dish types under its title, and either account
 can change them (1.3.3, match_utils/dish_edits.py). The types are looked
 up in the index each time the page is drawn, not kept in the chat, so a
 change shows everywhere that recipe is.
+
+A recipe reply can be printed or saved as a PDF (1.3.5): its own page,
+laid out from what the chat saved, scaled if the reply was.
 """
 
 import os
@@ -25,11 +28,12 @@ from flask import (Blueprint, abort, current_app, make_response, redirect, rende
                    url_for)
 from flask_login import current_user, login_required
 
-from chat import flags, store
+from chat import flags, layout, store
 from chat.router import forget_candidates, load_candidates
 from chat.state import ChatState, refresh
 from match_utils import dish_edits
 from match_utils.dish_labels import load_types
+from query_utils.retrieval import candidate_text
 
 # The shape of chat.state.new_id, e.g. 2026-11-06-1932-k4f2.
 CHAT_ID = r"\d{4}-\d{2}-\d{2}-\d{4}-[a-z0-9]{4}"
@@ -74,7 +78,8 @@ def recipe_dishes(block):
 
 @bp.context_processor
 def dish_type_helpers():
-    return {"recipe_dishes": recipe_dishes, "all_dish_types": all_dish_types}
+    return {"recipe_dishes": recipe_dishes, "all_dish_types": all_dish_types,
+            "printable": lambda shown: layout.title_block(shown) is not None}
 
 
 def all_dish_types():
@@ -330,6 +335,36 @@ def unflag(chat_id, number):
     except flags.FlagError:
         abort(400)
     return flagged_message(chat, number)
+
+
+def recipe_blocks(title):
+    """The recipe a scaled reply's title block names, laid out as it's
+    shown (chat/layout.recipe), for its steps; None when it can't be found
+    (a reply from before 1.3.3 names none) or read."""
+    if not title.get("recipe") or not title.get("book"):
+        return None
+    wanted = dish_edits.key(title["recipe"], title["book"])
+    found = next((c for c in load_candidates() if dish_edits.key(c.title, c.book) == wanted), None)
+    if found is None:
+        return None
+    return layout.recipe(candidate_text(found), found.book)
+
+
+@bp.get("/chats/<chat_id:chat_id>/messages/<int:number>/print")
+def print_reply(chat_id, number):
+    """A recipe reply on a page of its own, to print or save as a PDF
+    (1.3.5): laid out as in the chat, without the chat around it, and
+    scaled if the reply was. The browser's print dialog opens with it
+    (app.js); its title is the name the PDF is offered under."""
+    chat = load_chat(chat_id)
+    reply_number(chat, number)
+    shown = chat.layouts.get(str(number))
+    title = layout.title_block(shown)
+    if title is None:
+        abort(404)
+    steps = recipe_blocks(title) if layout.is_scaled(shown) else None
+    return render_template("print.html", chat=chat, number=number, title=layout.print_title(shown),
+                           shown={"blocks": layout.print_blocks(shown, steps)})
 
 
 def dish_types_line(title, book, dishes, ticked=None, ask_new=None, problem=None):

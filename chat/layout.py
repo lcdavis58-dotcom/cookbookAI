@@ -143,6 +143,45 @@ def _scale(result):
 
 SECTION_NAMES = {"intro": "Intro", "ingredients": "Ingredients", "steps": "Steps", "notes": "Notes"}
 
+# ---------------------------------------------------------------- printing (1.3.5)
+
+STEPS_NOT_SCALED = ("The steps are the book's, not scaled: check any amounts, pan sizes and times in them "
+                    "against the scaled ingredients.")
+NO_STEPS = "The recipe's steps couldn't be added: ask for the recipe again to print them."
+
+
+def title_block(shown):
+    """A laid-out reply's recipe title block, or None for a reply that
+    isn't a recipe (a list)."""
+    return next((b for b in (shown or {}).get("blocks", []) if b["kind"] == "title"), None)
+
+
+def is_scaled(shown):
+    title = title_block(shown)
+    return title is not None and title.get("source", "").endswith(", scaled")
+
+
+def print_blocks(shown, recipe_blocks=None):
+    """A recipe reply's blocks for its print page. A scaled reply lays out
+    only its ingredients, so it gets the recipe's own steps and notes
+    (recipe_blocks, the recipe as shown: recipe()) after them, under a
+    note that they aren't scaled; without recipe_blocks, a note saying
+    so. The recipe's intro is left out: its yield is the book's."""
+    blocks = list(shown["blocks"])
+    if not is_scaled(shown):
+        return blocks
+    rest = [b for b in recipe_blocks or [] if b.get("section") in ("steps", "notes")]
+    if not rest:
+        return [*blocks, {"kind": "note", "text": NO_STEPS}]
+    return [*blocks, {"kind": "note", "text": STEPS_NOT_SCALED}, *rest]
+
+
+def print_title(shown):
+    """The print page's title, which the browser offers as the PDF's
+    name: "Homemade Cinnamon Rolls (scaled)"."""
+    title = title_block(shown)
+    return f"{title['text']} (scaled)" if is_scaled(shown) else title["text"]
+
 
 def sections(blocks):
     """The blocks in runs to draw: [(section or None, [blocks])], a new

@@ -182,3 +182,14 @@ document.addEventListener("DOMContentLoaded", function () {
   if (messages.length > 0) messages[messages.length - 1].scrollIntoView();
   if (!isTouch) box.focus({ preventScroll: true });
 });
+
+// The print page (print.html, 1.3.5): open the print dialog once it has
+// loaded, where "Save as PDF" is one of the printers; the button opens it
+// again if it was closed.
+window.addEventListener("load", function () {
+  if (document.body.dataset.print === "auto") window.print();
+});
+
+document.addEventListener("click", function (event) {
+  if (event.target.closest?.("#print-now")) window.print();
+});

@@ -1,0 +1,28 @@
+{#- A recipe reply on a page of its own, to print or save as a PDF (1.3.5,
+   routes.print_reply). shown is its layout, with a scaled reply's steps
+   added (chat/layout.print_blocks). Each section is a box as in the
+   chat, but always open, and labeled with a heading rather than a
+   <details> summary, which a printout can't open. app.js opens the
+   print dialog once the page has loaded; the button is there for when
+   it was closed. The title is the name the PDF is offered under. -#}
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block body_attributes %}class="print-page" data-print="auto"{% endblock %}
+{% block body %}
+<div class="print-tools">
+  <button type="button" class="tap" id="print-now">Print or save as PDF</button>
+  <a href="{{ url_for('chats.show', chat_id=chat.id) }}#m{{ number }}">Back to the chat</a>
+</div>
+<main class="message-body print-body">
+{% for section, run in shown["blocks"] | sections %}
+  {% if section %}
+  <section class="section section-{{ section }}">
+    <h2 class="section-name">{{ section_names.get(section, section) }}</h2>
+    {% with blocks = run, printing = true %}{% include "_blocks.html" %}{% endwith %}
+  </section>
+  {% else %}
+  {% with blocks = run, printing = true %}{% include "_blocks.html" %}{% endwith %}
+  {% endif %}
+{% endfor %}
+</main>
+{% endblock %}

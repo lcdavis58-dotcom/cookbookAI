@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/lcdavis58-dotcom/cookbookAI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lcdavis58-dotcom/cookbookAI/actions/workflows/ci.yml)
 
-Version 1.3.4
+Version 1.3.5
 
 A local, private assistant for your own cookbooks. It reads cookbook PDFs into a vector database, then lets you ask questions about the recipes, scale them up or down, and find what you can make, in a chat on the command line or a website for your household. All of it runs on your own hardware with [Ollama](https://ollama.com) and [Chroma](https://www.trychroma.com); nothing is sent to a cloud service unless you choose to reach the website through one (see [The website](#the-website)).
 
@@ -88,6 +88,8 @@ python3 serve.py --lan             # also reachable from your home network
 ```
 
 Under a shown recipe's title is its dish types line ("Dish types: cookie, bar", then Change). Tap Change to untick a wrong type or type another; a name that isn't a type yet is asked about first ("Add it as a new type"). Either account can change them, and the change is used straight away, with no rebuild (see [Dish types](#dish-types)). `SHOW_DISH_TYPES=0` hides the line.
+
+A recipe or scaled recipe in a chat has a print button beside its flag. It opens the recipe on a page of its own, laid out as in the chat (its intro, ingredients, steps and notes, without the chat around it), and the browser's print dialog, where "Save as PDF" saves it as a file named after the recipe. A scaled recipe prints its scaled ingredients (each with what the book says) and then the book's own steps and notes, with a reminder that the steps aren't scaled.
 
 When it asks you to narrow a long list down, its suggestions can be tapped too. Under each reply is a small grey flag: tap it to say the reply was wrong, with an optional note on what was wrong. A flagged reply's flag turns red (tap it again to take the flag back), and green once the problem is fixed.
 
@@ -212,7 +214,6 @@ Register the module in `books/__init__.py`, then add its title to `INGEST_BOOKS`
 
 ## Roadmap
 
-- **1.3.5 (tentative):** a print button on a shown recipe
 - **1.4.0:** add your own recipes through a form on the website (title, yield, ingredients, steps); any account can add them, everyone shares them, they can be searched right away, and they rank first when they fit the question (the same boost later serves favorites). A weekly job rebuilds the index and backs up the added recipes
 - **1.5.0:** calorie counts for every recipe, from USDA FoodData Central: the whole recipe (and per serving when the yield is known), plus each ingredient's calories per 100 g, saying which ingredients weren't counted. You can replace an ingredient's calories with the number from the brand you buy, and every recipe using it updates; any recipe can switch an ingredient between your number and USDA's
 - **1.6.0:** a shopping list from the recipes you pick: their ingredients at the scale shown, combined across recipes, without pantry staples
