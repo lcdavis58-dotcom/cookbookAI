@@ -33,7 +33,7 @@ RECIPES = {
     "Momofuku Milk Bar": (129, 13),
     "Ratio": (68, 1),
     "Salt Fat Acid Heat": (94, 0),
-    "Savory Baking": (149, 19),
+    "Savory Baking": (148, 19),  # 1.3.4: Fruity Iced Cream Buns is a variation
     "The Complete Cooking For Two Cookbook": (437, 0),
     "The Cookie Book": (74, 0),
     "The Fearless Baker": (108, 0),

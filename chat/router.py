@@ -121,6 +121,11 @@ LIST_RES = tuple(re.compile(p, re.I) for p in (
     r"^\s*all\s+(?:the\s+|my\s+)?(.+?)\s+recipes\s*[.!?]?\s*$",
     # A book and no dish: "recipes from milk bar" (listed_books).
     r"^\s*(?:(?:show|list|give)(?:\s+me)?\s+)?(?:all\s+)?(?:(?:the|my)\s+)?recipes()\s+(?:from|in|by)\s+\S.*$",
+    # "what recipes are in dessert person", "which cake recipes are in
+    # it" (flag y8g6m: went to the model, about the recipe shown). No dish
+    # is group 1 None, read as "".
+    r"^\s*(?:what|which)\s+(?:kinds?\s+of\s+)?(?:(\S.*?)\s+)?recipes\s+(?:are\s+(?:there\s+)?|do\s+(?:i|we)\s+have\s+)"
+    r"(?:in|from)\s+\S.*$",
 ))
 # Going back to a list (1.3.2, flags j6la5, 3w6b3): "back", "go back to
 # the list", "show me the last list again", "previous list".
@@ -501,7 +506,14 @@ class Router:
             # picks "Sweet Corn Cereal Milk" by a word (flag d0c6s).
             if pending.kind == "pick_recipe" and narrow.points_into_list(message):
                 return None
-            if pending.kind == "pick_recipe" and self.focus.numbered and not self.filter_rule(message):
+            if pending.kind == "pick_recipe":
+                menu = self.menu_option(message)
+                if menu is not None:
+                    return menu
+            # "show me sweet roll recipes" is a new list, not a pick of
+            # Homemade Cinnamon Rolls off the cinnamon roll list (flag 01ttq).
+            if pending.kind == "pick_recipe" and self.focus.numbered and not self.filter_rule(message) \
+                    and not self.list_rule(message):
                 choices = [c for c in (self.resolve(r) for r in self.focus.numbered.items if not r.gone) if c]
                 found = pick_from(message, choices)
                 if found is not None:
@@ -619,8 +631,8 @@ class Router:
         "filling recipes"), or of a book ("show me the recipes from milk
         bar", "milk bar recipes"); None if it isn't a list request."""
         plain = narrow.without_request(message)
-        found = next((m.group(1) for text in (message, plain) for m in [p.match(text) for p in LIST_RES] if m),
-                     None)
+        found = next((m.group(1) or "" for text in (message, plain) for m in [p.match(text) for p in LIST_RES]
+                      if m), None)
         if found is None:
             # "let me see my filling recipes" (flag dk5u2) is "my filling recipes".
             m = BARE_LIST_RE.match(plain)
@@ -751,6 +763,27 @@ class Router:
         if first and named and not [c for c in first[0] if c.book in named]:
             return Route("reply", how, "cut, none from book", text=narrow.none_from(named, first[1]))
         return None
+
+    def menu_option(self, message):
+        """One of the words offered on the narrowing menu this list was
+        picked from, typed alone (flag igfni: "Dough" after "bread" from
+        Dessert Person's menu meant its 8 dough recipes, not "Brioche
+        Dough" on the bread list): that part of the menu's recipes. None
+        otherwise; "brioche dough" still picks from the list."""
+        if not self.focus.earlier:
+            return None
+        earlier = self.focus.earlier[0]
+        if earlier.pending is None or earlier.pending.kind != "narrow":
+            return None
+        words = narrow.title_words(message)
+        if not words or words.lower() not in {o.lower() for o in earlier.pending.options}:
+            return None
+        pool = [c for c in (self.resolve(r) for r in earlier.numbered.items + earlier.numbered.rest
+                            if not r.gone) if c]
+        found = narrow.by_title_or_book(words, pool, self.all_books())
+        if not found:
+            return None
+        return self.cut_route(found, words, earlier.pending.what or "recipes", "pending", 0)
 
     def cut_route(self, found, message, what, how, index):
         if len(found) == 1:

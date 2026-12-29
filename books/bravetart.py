@@ -52,6 +52,11 @@ TITLE_ALIASES = {
     "Roas ted Sugar": ["Roasted Sugar"],
     "Fluffy Cocoa Nougat": ["Homemade Milky Way® Nougat", "Homemade Snickers® Nougat"],
 }
+# A recipe's variations follow "Mix it up!" or "Let's get crazy!", each
+# "NAME: what to change" ("STICKY BUNS: During the first rise, ..."), so
+# the shared "Name:" rule reads them (flag 01ttq: Homemade Cinnamon Rolls'
+# Sticky Buns and Honey Buns couldn't be found).
+VARIATIONS_HEADING_RE = re.compile(r"^\s*(?:mix it up|let[’']s get crazy)!?\s*$", re.IGNORECASE)
 
 # No numbered steps in this book; ingredient_end finds where the list
 # stops instead, so STEP_RE never matches.

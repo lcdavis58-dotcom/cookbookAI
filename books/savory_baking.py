@@ -36,6 +36,15 @@ INGREDIENT_STYLE = "metric_slash"
 # same line ("SWEETER CORNBREAD Use 71 g ..."); two capital words at least.
 VARIATION_NAME_RE = re.compile(r"^([A-Z][A-Z’'\-&]*(?:,?\s+(?:[A-Z][A-Z’'\-&]*|\([A-Z][A-Z’'\- ]*\)))+)"
                                r"\s+(?=[A-Z][a-z]|\d)")
+# "SWEET-TOOTH BREAK" (11.2 bold) over a 16.9 bold name, after a recipe:
+# a sweet take on it, its amounts in the method ("Overnight Cinnamon
+# Buns", "Fruity Iced Cream Buns", which uses the monkey bread's dough).
+# Kept in that recipe as a variation; one with its own ingredient list
+# ("Poached Fruit Dumplings", "Small-Batch Oven-Roasted Jam") is a recipe.
+VARIATION_LABEL_RE = re.compile(r"^SWEET-TOOTH BREAK$")
+# The label ends the recipe's ingredient list, so the box's method isn't
+# read as ingredients (Parmesan Sablés, whose list runs to its end).
+ASIDE_RE = VARIATION_LABEL_RE
 
 
 # A prose line runs the width of the column; one that long without an

@@ -21,7 +21,7 @@ for _name in ("chromadb", "ollama"):
 from actions.scale import scaled_ingredient_lines  # noqa: E402
 from books import profile_for, strategy_for  # noqa: E402
 from books.line_styles import metric_slash  # noqa: E402
-from scale_utils.ingredients import split_plus  # noqa: E402
+from scale_utils.ingredients import extract_ingredient_groups, split_plus  # noqa: E402
 from scale_utils.recipe_scaling import (count_numbers, detect_direct_multiplier, detect_stated_yield,  # noqa: E402
                                         resolve_scale_factor, scale_ingredients, stated_unit, with_digits)
 
@@ -210,6 +210,18 @@ class SplitPlusTest(unittest.TestCase):
         ing = profile_for(self.BOOK).parse_ingredient_line("1 large egg plus 1 large yolk")
         lines = [scaled_ingredient_lines(i)[0] for i in scale_ingredients(split_plus(ing, self.BOOK), 2)]
         self.assertEqual(lines, ["  large egg: 1 whole  ->  2 whole", "  plus large egg yolk: 1 whole  ->  2 whole"])
+
+
+class AsideTest(unittest.TestCase):
+    def test_a_sweet_tooth_break_ends_the_list(self):
+        # Savory Baking's Parmesan Sablés (made-up text): its list runs to
+        # the box, whose method isn't ingredients.
+        text = ("Parmesan Sablés\nMakes 24 cookies\n120 g / 1 cup all-purpose flour\n"
+                "113 g / 8 tablespoons unsalted butter\nSWEET-TOOTH BREAK\nVanilla Bean Sablés\n"
+                "Omit the herbs, black pepper, and Parmesan cheese. Reduce the salt to\n"
+                "2 g / ½ teaspoon and use salted butter.\n")
+        groups = extract_ingredient_groups(text, strategy_for("Savory Baking"))
+        self.assertEqual([i["name"] for g in groups.values() for i in g], ["all-purpose flour", "unsalted butter"])
 
 
 if __name__ == "__main__":

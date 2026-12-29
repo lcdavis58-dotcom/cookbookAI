@@ -115,6 +115,11 @@ def find_recipe_starts_by_size(lines, layout, settings):
     ranges = headings.ranges
     for n, (first, last) in enumerate(ranges):
         next_heading = ranges[n + 1][0] if n + 1 < len(ranges) else len(lines)
+        if _is_labeled_variation(lines, first, last, next_heading, settings):
+            # Kept in the recipe above, as one of its variations; consumed,
+            # so it doesn't start a section of its own either.
+            consumed.update(range(first, last + 1))
+            continue
         if (any(yield_re.match(lines[k].strip()) for k in range(last + 1, next_heading))
                 or (getattr(settings, "TITLE_THEN_INGREDIENTS", False)
                     and _ingredients_follow(lines, last + 1, next_heading, settings))):
@@ -129,6 +134,32 @@ def find_recipe_starts_by_size(lines, layout, settings):
                 consumed.add(i)
         starts.sort()
     return starts, consumed, headings
+
+
+def _is_labeled_variation(lines, first, last, end, settings):
+    """Whether the heading at lines[first..last] is a variation printed
+    as a box after a recipe (VARIATION_LABEL_RE: Savory Baking's
+    "SWEET-TOOTH BREAK" / "Overnight Cinnamon Buns"): the line above it
+    is the label, it names a dish (not "Add a Glaze"), and no ingredient
+    list of its own follows; its amounts are in the method ("Whip 315 g
+    / 1⅓ cups heavy cream ..."), and it uses the recipe's dough. One with
+    a list (Savory Baking's "Poached Fruit Dumplings") is a recipe."""
+    label_re = getattr(settings, "VARIATION_LABEL_RE", None)
+    if label_re is None:
+        return False
+    above = next((lines[k].strip() for k in range(first - 1, -1, -1) if lines[k].strip()), "")
+    if not label_re.match(above):
+        return False
+    name = " ".join(lines[k].strip() for k in range(first, last + 1))
+    if not _is_variation_name(name, ""):
+        return False
+    body = lines[first:end]
+    ingredient_start = getattr(settings, "ingredient_start", None)
+    if ingredient_start is not None:
+        return ingredient_start(body) >= len(body)
+    # Bare settings (tests): no line under it reads as an ingredient.
+    parse = getattr(settings, "parse_ingredient_line", None) or STYLES[settings.INGREDIENT_STYLE]
+    return not any(parse(line.strip()) for line in body[last - first + 1:] if line.strip())
 
 
 def _ingredients_follow(lines, start, end, settings):
@@ -320,6 +351,10 @@ class Profile:
         VARIATION_NAME_RE     a variation's name, as group 1, at the start
                               of a line that starts a paragraph: "Name:
                               ..." by default; see variation_names
+        VARIATION_LABEL_RE    a label printed over a heading that makes it
+                              a variation of the recipe above, when it
+                              has no ingredient list of its own (Savory
+                              Baking's "SWEET-TOOTH BREAK"); None: none
     """
 
     TITLE_ITALIC = False
@@ -335,6 +370,7 @@ class Profile:
     INGREDIENTS_RIGHT_AFTER = False
     TITLE_ALIASES = {}
     TITLE_THEN_INGREDIENTS = False
+    VARIATION_LABEL_RE = None
     VARIATIONS_HEADING_RE = re.compile(r"^\s*variations?\s*:?\s*$", re.IGNORECASE)
     VARIATION_NAME_RE = re.compile(r"^([A-Z][^:.\n]{1,70}?):\s")
     # The stored text (1.3.2; clean_text, split_recipe_end). A line the
@@ -456,12 +492,17 @@ class Profile:
         line that ends a sentence, so a wrapped line ("Poached Eggs.")
         isn't one. Instructions ("Mix the dough by hand:") and names that
         are only a change ("Mint:", "Nuts:" in a brownie recipe) are left
-        out; see _is_variation_name."""
-        if self.VARIATIONS_HEADING_RE is None:
-            return []
+        out; see _is_variation_name.
+
+        Also, anywhere in the recipe, the name on the line after a
+        VARIATION_LABEL_RE label (Savory Baking's "SWEET-TOOTH BREAK" /
+        "Overnight Cinnamon Buns"), a box ingest kept in the recipe
+        (_is_labeled_variation)."""
         lines = (text or "").splitlines()
+        names = self._labeled_variation_names(lines)
+        if self.VARIATIONS_HEADING_RE is None:
+            return names
         title = lines[0] if lines else ""
-        names = []
         for i, line in enumerate(lines):
             if not self.VARIATIONS_HEADING_RE.match(line):
                 continue
@@ -476,6 +517,18 @@ class Profile:
                         names.append(name)
                 previous = later
             break
+        return names
+
+    def _labeled_variation_names(self, lines):
+        if self.VARIATION_LABEL_RE is None:
+            return []
+        names = []
+        for i, line in enumerate(lines[1:], start=1):
+            if not self.VARIATION_LABEL_RE.match(line.strip()):
+                continue
+            name = next((later.strip() for later in lines[i + 1:] if later.strip()), "")
+            if _is_variation_name(name, "") and name not in names:
+                names.append(name)
         return names
 
     def ingredient_start(self, lines):

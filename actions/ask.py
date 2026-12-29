@@ -215,12 +215,14 @@ def _every_one_of_the_dish(question, closest):
     when that adds nothing to closest."""
     candidates, _ = load_candidates([])
     seen = {c.key for c in closest}
-    extra = [c for c in list_titles(question, question, candidates) if c.key not in seen]
+    via = {}
+    extra = [c for c in list_titles(question, question, candidates, via) if c.key not in seen]
     if not extra:
         return None
     every = closest + extra
     return AskResult("choices", question, choices=every[:MAX_LISTED], more=len(every[MAX_LISTED:]),
-                     rest=every[MAX_LISTED:], heading=f"You have {len(every)} recipes like that. Which one?")
+                     rest=every[MAX_LISTED:], heading=f"You have {len(every)} recipes like that. Which one?",
+                     via=via)
 
 
 def _closest(question, found):
@@ -234,15 +236,21 @@ def _closest(question, found):
             shown.note, shown.via = CLOSEST, found.via
         return shown
     candidates, _ = load_candidates([])
-    listed = list_titles(question, question, candidates)
+    via = {}
+    listed = list_titles(question, question, candidates, via)
+    # For one recipe, a title with the words beats a variation with them
+    # ("butter cream": the Buttercream, not Brown Butter Cream Cheese
+    # Frosting); variations are offered when no title has them.
+    by_title = [c for c in listed if c.key not in via]
+    listed = by_title or listed
     if len(listed) == 1:
         shown = show(listed[0], question)
         if shown.kind == "recipe":
-            shown.note = CLOSEST
+            shown.note, shown.via = CLOSEST, via
         return shown
     if listed:
         return AskResult("choices", question, choices=listed[:MAX_LISTED], more=len(listed[MAX_LISTED:]),
-                         heading=CLOSEST_SEVERAL, rest=listed[MAX_LISTED:])
+                         heading=CLOSEST_SEVERAL, rest=listed[MAX_LISTED:], via=via)
     if found.kind == "partial":
         return AskResult("choices", question, choices=found.matches, more=found.more, heading=DID_YOU_MEAN,
                          via=found.via, rest=found.rest)
@@ -259,7 +267,8 @@ def more(rest, start):
 def list_recipes(what, question):
     """Every recipe with what ("pumpkin pie") in its title, by book."""
     candidates, _ = load_candidates([])
-    found = list_titles(what, question, candidates)
+    via = {}
+    found = list_titles(what, question, candidates, via)
     if not found:
         if not title_tokens(what):
             # Only filler ("show me the recipes"): no word to name (flag 8b2ld).
@@ -267,7 +276,8 @@ def list_recipes(what, question):
                                                        "Name a dish, a word in the title, or a book.")
         return AskResult("said", question, heading=f"I couldn't find a recipe with {what.strip()} in its name.")
     plural = "" if len(found) == 1 else "s"
-    return AskResult("choices", question, choices=found, heading=f"You have {len(found)} {what.strip()} recipe{plural}:")
+    return AskResult("choices", question, choices=found, heading=f"You have {len(found)} {what.strip()} recipe{plural}:",
+                     via=via)
 
 
 def list_book(recipes, question, what):
