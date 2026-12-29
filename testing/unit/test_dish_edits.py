@@ -283,6 +283,12 @@ class ToolTest(TempFiles):
             self.assertIn("Moved 3 into", self.run_tool("move"))
         self.assertEqual(dish_edits.load(), {"recipes": [], "types": {}})
 
+    def test_moving_to_a_file_on_another_drive(self):
+        # GitHub's Windows runner keeps the repository on D: and the
+        # temporary folder on C:, where relpath raises ValueError.
+        with mock.patch.object(tool.os.path, "relpath", side_effect=ValueError("path is on mount 'C:'")):
+            self.assertIn(f"Moved 2 into {self.overrides}", self.run_tool("move"))
+
     def test_the_overrides_file_keeps_its_layout(self):
         with open(tool.OVERRIDES_PATH, encoding="utf-8") as f:
             original = f.read()

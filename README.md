@@ -212,6 +212,8 @@ Register the module in `books/__init__.py`, then add its title to `INGEST_BOOKS`
 
 ## Roadmap
 
+- **1.3.4:** fixes from flags: "cinnamon roll recipes" finds the cinnamon buns and sticky buns too (a bun is a roll, a recipe's printed variations like BraveTart's Sticky Buns can be found), "sweet roll recipes" lists them all instead of opening one, "what recipes are in Dessert Person" lists the book instead of asking the model about the open recipe, and a reply naming a group on the earlier menu ("dough") picks that group rather than a title in the narrowed list
+- **1.3.5 (tentative):** a print button on a shown recipe
 - **1.4.0:** add your own recipes through a form on the website (title, yield, ingredients, steps); any account can add them, everyone shares them, they can be searched right away, and they rank first when they fit the question (the same boost later serves favorites). A weekly job rebuilds the index and backs up the added recipes
 - **1.5.0:** calorie counts for every recipe, from USDA FoodData Central: the whole recipe (and per serving when the yield is known), plus each ingredient's calories per 100 g, saying which ingredients weren't counted. You can replace an ingredient's calories with the number from the brand you buy, and every recipe using it updates; any recipe can switch an ingredient between your number and USDA's
 - **1.6.0:** a shopping list from the recipes you pick: their ingredients at the scale shown, combined across recipes, without pantry staples

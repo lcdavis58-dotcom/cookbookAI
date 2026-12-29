@@ -51,6 +51,15 @@ def write_overrides(data, path=OVERRIDES_PATH):
         f.write(text)
 
 
+def shown_path(path):
+    """path relative to the current folder, or as it is when it can't be
+    (on Windows, a path on another drive)."""
+    try:
+        return os.path.relpath(path)
+    except ValueError:
+        return path
+
+
 def report(edits, repo_types, overrides):
     """The lines listing every change and added type."""
     lines = []
@@ -114,7 +123,7 @@ def main(argv=None, edits_path=DISH_EDITS_PATH, overrides_path=OVERRIDES_PATH):
     if moved:
         write_overrides(overrides_data, overrides_path)
     dish_edits.save(edits, edits_path)
-    print(f"Moved {len(moved)} into {os.path.relpath(overrides_path)}" + (": commit it." if moved else "."))
+    print(f"Moved {len(moved)} into {shown_path(overrides_path)}" + (": commit it." if moved else "."))
     for r in kept:
         waiting = ", ".join(t for t in r["types"] if t not in repo_types)
         print(f"Kept {r['title']} ({r['book']}): add {waiting} to dish_types.json first, with an \"about\".")
